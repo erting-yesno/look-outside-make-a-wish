@@ -704,7 +704,8 @@ async function aiPredict() {
    天气只改变背景和提示，卡片亮度仍然由 AI 判断「阳光有没有照到你」。
    ===================================================== */
 const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=37.57&longitude=126.98'
-  + '&current=cloud_cover,weather_code,is_day&timezone=Asia%2FSeoul';
+  + '&current=cloud_cover,weather_code,is_day&daily=sunrise,sunset&forecast_days=1&timezone=Asia%2FSeoul';
+var sunTimes = null;          // { rise, set } in minutes after midnight (KST), from the API
 const WEATHER_TYPES = {
   clear:    { en: 'Clear',    zh: '晴',   icon: '☀️', cloud: 0.05 },
   cloudy:   { en: 'Cloudy',   zh: '多云', icon: '⛅', cloud: 0.5 },
@@ -729,7 +730,13 @@ function typeFromCode(code, cloudPct) {
 async function fetchWeather() {
   try {
     const r = await fetch(WEATHER_API);
-    const c = (await r.json()).current;
+    const data = await r.json();
+    const c = data.current;
+    const toMin = iso => { const [h, m] = iso.slice(11, 16).split(':'); return +h * 60 + +m; };
+    if (data.daily && data.daily.sunrise) {
+      sunTimes = { rise: toMin(data.daily.sunrise[0]), set: toMin(data.daily.sunset[0]) };
+      currentPhase = null; updateTime();   // re-check day/night with the real sun times
+    }
     weatherLive = { type: typeFromCode(c.weather_code, c.cloud_cover), cloud: c.cloud_cover / 100, isDay: !!c.is_day };
     document.getElementById('weatherInfo').textContent =
       'Live / 实时：' + WEATHER_TYPES[weatherLive.type].en + ' / ' + WEATHER_TYPES[weatherLive.type].zh +
@@ -832,6 +839,20 @@ function kstHour() {
   return +new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', hour: 'numeric', hour12: false })
     .format(new Date()) % 24;
 }
+function kstMinutes() {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' })
+    .format(new Date()).split(':');
+  return (+h % 24) * 60 + +m;
+}
+// Real sunrise/sunset for Seoul today (falls back to fixed hours when offline)
+function phaseNow() {
+  if (!sunTimes) return phaseFromHour(kstHour());
+  const m = kstMinutes(), { rise, set } = sunTimes;
+  if (m >= rise - 30 && m < rise + 60) return 'dawn';     // 30 min before → 1 h after sunrise
+  if (m >= set - 60 && m < set + 20)  return 'sunset';   // 1 h before → 20 min after sunset
+  if (m >= rise + 60 && m < set - 60) return 'day';
+  return 'night';
+}
 function phaseFromHour(h) {
   if (h >= 5 && h < 8)   return 'dawn';
   if (h >= 8 && h < 16)  return 'day';
@@ -842,7 +863,7 @@ const timeMode = document.getElementById('timeMode');
 let currentPhase = null;
 function updateTime() {
   const t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }).format(new Date());
-  const phase = timeMode.value === 'auto' ? phaseFromHour(kstHour()) : timeMode.value;
+  const phase = timeMode.value === 'auto' ? phaseNow() : timeMode.value;
   document.getElementById('clock').textContent = 'KST ' + t + ' · ' + phase;
   if (phase === currentPhase) return;
   currentPhase = phase;
