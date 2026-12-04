@@ -624,7 +624,11 @@ document.getElementById('tmLoad').onclick = async () => {
   try {
     await loadScript(TFJS_URL);
     await loadScript(TM_URL);
-    ai.model  = await tmImage.load(url + 'model.json', url + 'metadata.json');
+    // Load straight from Google Storage with a cache-buster, so an updated model shows up right away
+    const m = url.match(/teachablemachine\.withgoogle\.com\/models\/([^/]+)\//);
+    const base = m ? 'https://storage.googleapis.com/tm-model/' + m[1] + '/' : url;
+    const q = '?t=' + Date.now();
+    ai.model  = await tmImage.load(base + 'model.json' + q, base + 'metadata.json' + q);
     ai.labels = ai.model.getClassLabels();
     if (!(await startCamera())) throw new Error('camera');
     tmStatus.textContent = 'Running / 运行中：' + ai.labels.join(' · ');
@@ -633,7 +637,9 @@ document.getElementById('tmLoad').onclick = async () => {
   } catch (err) {
     console.error(err);
     ai.model = null;
-    tmStatus.textContent = 'Failed / 加载失败：check the link & internet / 检查链接和网络';
+    tmStatus.textContent = err.message === 'camera'
+      ? 'Camera blocked / 摄像头未允许：allow camera in the address bar / 请在地址栏允许摄像头'
+      : 'Failed / 加载失败：check the link & internet / 检查链接和网络';
   }
 };
 // 备用：从下载的模型文件加载（上传链接不能用时）
