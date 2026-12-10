@@ -55,6 +55,46 @@
     margin-top: 12px; padding: 10px; border-radius: 14px;
     background: var(--panel); border: 1px solid var(--line);
   }
+  /* 🎄 coloured cards (classic Christmas palette); brightness still comes from sunlight */
+  /* colours appear only on Christmas night; on other days every card is plain paper */
+  .scene.xmas .card.colored .face { background: var(--cc); color: var(--ct); }
+  .scene.xmas .card.colored .meta { opacity: 0.85; }
+  .scene.xmas.st-lantern .card.colored .face {
+    background: radial-gradient(circle at 50% 55%, #fff8e6 0%, var(--bulb) 45%, var(--cc) 100%); color: var(--ct);
+  }
+  .scene.xmas.st-star .card.colored .orn .shape { background: var(--bulb); }
+  .shapes { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .shapes button {
+    width: 32px; height: 32px; padding: 0; font-size: 17px; line-height: 1; color: var(--muted);
+    background: #15171b; border: 2px solid transparent; border-radius: 8px; cursor: pointer;
+  }
+  .shapes button svg { width: 22px; height: 22px; display: block; margin: auto; }
+  .shapes button.on { border-color: var(--accent); background: #2a2618; }
+  /* 🎄 Christmas night: a card with a chosen shape becomes that shape on the tree */
+  #scene.xmas .card.shaped { box-shadow: none; filter: none; }
+  #scene.xmas .card.shaped::after { display: none; }
+  #scene.xmas .card.shaped::before { top: -10px; height: 10px; background: rgba(240,230,200,0.8); }
+  #scene.xmas .card.shaped .inner { opacity: 0; transition: opacity 0.3s, transform 0.6s; }
+  #scene.xmas .card.shaped.flipped .inner { opacity: 1; }
+  #scene.xmas .card.shaped .orn {
+    display: block; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    text-align: center; pointer-events: none; transition: opacity 0.3s;
+    filter: drop-shadow(0 0 calc(3px + var(--glow) * 16px) rgba(255, 220, 140, calc(0.35 + var(--glow) * 0.65)));
+  }
+  #scene.xmas .card.shaped.flipped .orn { opacity: 0; }
+  #scene.xmas .card.shaped .orn .shape {
+    width: auto; height: auto; background: none; clip-path: none; box-shadow: none; border-radius: 0;
+    width: clamp(48px, 4.8vw, 80px); height: clamp(48px, 4.8vw, 80px); margin: 0 auto;
+    filter: brightness(calc(0.85 + var(--glow) * 0.3));
+  }
+  #scene.xmas .card.shaped .orn .shape::before { display: none; }
+  #scene.xmas .card.shaped .orn .shape svg { width: 100%; height: 100%; display: block; }
+  .colors { display: flex; gap: 6px; align-items: center; }
+  .colors button {
+    width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent;
+    background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); cursor: pointer;
+  }
+  .colors button.on { border-color: #fff; transform: scale(1.15); }
   .wishbar input[type=text] {
     flex: 1 1 260px; min-width: 0; height: 42px;
     background: #15171b; color: var(--text); border: 1px solid var(--line);
@@ -157,7 +197,7 @@
     display: flex; align-items: center; justify-content: center;
     border-radius: inherit;
     /* 没阳光（glow≈0）：灰暗的旧纸；有阳光（glow≈1）：明亮温暖的纸 */
-    background: hsl(var(--hue), calc(15% + var(--glow) * 70%), calc(48% + var(--glow) * 42%));
+    background: hsl(var(--hue), calc(var(--cs, 15%) + var(--glow) * 65%), calc(48% + var(--glow) * 40%));
   }
   .card .front { font-weight: 700; font-size: 1.1em; }
   .card .back { flex-direction: column; gap: 4px; }
@@ -167,9 +207,48 @@
     border: 1px solid rgba(74,58,34,0.35); box-shadow: 0 0 6px var(--lc); background: var(--lc); }
   .card .back {
     transform: rotateY(180deg); font-size: 0.85em;
-    background: hsl(var(--hue), calc(12% + var(--glow) * 55%), calc(55% + var(--glow) * 38%));
+    background: hsl(var(--hue), calc(var(--cs, 15%) * 0.8 + var(--glow) * 50%), calc(58% + var(--glow) * 34%));
   }
   @keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+
+  /* 🔍 Opened card: comes off the tree, enlarges in the middle of the window, then flips */
+  #zoom {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(10, 12, 22, 0.5); opacity: 0; transition: opacity 0.35s;
+  }
+  #zoom.show { display: flex; }
+  #zoom.on { opacity: 1; }
+  #zoom .card.zoomed {
+    position: relative; left: auto !important; top: auto !important;
+    transform: none; scale: 1; rotate: 0deg; animation: none;
+    width: min(34%, 340px); min-width: 0;
+    font-size: clamp(16px, 1.7vw, 24px); line-height: 1.45;
+    perspective: 1400px;
+  }
+  #zoom .card.zoomed::before, #zoom .card.zoomed::after { display: none; }
+  #zoom .card.zoomed .face { min-height: min(42vh, 380px); padding: 34px 24px 22px; }
+  #zoom .card.zoomed .inner { transition: transform 0.7s ease, opacity 0.3s; }
+  #zoom .card.zoomed .orn .shape { width: min(18vh, 170px) !important; height: min(18vh, 170px) !important; }
+  #zoom .card.zoomed .orn { top: 50% !important; transform: translate(-50%, -50%) !important; }
+  #zoom .card.zoomed .orn .nm { font-size: 0.9em; margin-top: 8px; }
+  .card .from { display: none; }
+  #zoom .card.zoomed .from { display: block; font-size: 0.8em; opacity: 0.75; font-style: italic; }
+  #zoom { flex-direction: column; gap: 16px; }
+  #sendLight {
+    font: inherit; font-size: 15px; font-weight: 700; padding: 10px 22px; border-radius: 999px; cursor: pointer;
+    color: #4a3410; background: linear-gradient(#ffe7a3, #f5c35a); border: none;
+    box-shadow: 0 0 18px rgba(255, 210, 120, 0.55); opacity: 0; transition: opacity 0.4s 0.6s, transform 0.2s;
+  }
+  #zoom.on #sendLight { opacity: 1; }
+  #sendLight:hover { transform: scale(1.05); }
+  #sendLight.sent { background: #2a2618; color: #f5d68a; box-shadow: none; cursor: default; }
+  #sendLight .n { font-weight: 400; opacity: 0.8; margin-left: 6px; }
+  @keyframes lightIn { 0% { filter: brightness(1); } 40% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
+  #zoom .card.zoomed.lit { animation: lightIn 0.9s ease; }
+  #zoom .hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center;
+    font-size: 12px; color: rgba(255,255,255,0.7); pointer-events: none; }
+  .card.away { visibility: hidden; }
 
   /* ---------- 🎄 Christmas night: 3 styles (Settings → Christmas style) ----------
      Each wish keeps its own --glow from the moment it was hung:
@@ -189,9 +268,9 @@
   .scene.xmas.st-lantern .card .face {
     color: #5a3c14;
     background: radial-gradient(circle at 50% 55%,
-      hsl(46, 100%, calc(80% + var(--glow) * 12%)) 0%,
-      hsl(40, 85%, calc(62% + var(--glow) * 16%)) 60%,
-      hsl(34, 70%, calc(46% + var(--glow) * 14%)) 100%);
+      hsl(var(--oh, 46), 100%, calc(80% + var(--glow) * 12%)) 0%,
+      hsl(var(--oh, 40), 85%, calc(62% + var(--glow) * 16%)) 60%,
+      hsl(var(--oh, 34), 70%, calc(46% + var(--glow) * 14%)) 100%);
   }
 
   /* 2 & 3) Bulb / Star: a small light on the tree; point at it to open the paper card */
@@ -227,7 +306,7 @@
   .scene.xmas.st-star .orn { filter: drop-shadow(0 0 calc(4px + var(--glow) * 14px) rgba(255, 214, 120, calc(0.5 + var(--glow) * 0.5))); }
   .scene.xmas.st-star .orn .shape {
     width: 40px; height: 40px;
-    background: hsl(44, 90%, calc(58% + var(--glow) * 22%));
+    background: hsl(var(--oh, 44), 90%, calc(58% + var(--glow) * 22%));
     clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
   }
 
@@ -388,6 +467,10 @@
       <canvas id="fx"></canvas>
       <div class="weather-msg" id="weatherMsg"></div>
       <div id="cards"></div>
+      <div id="zoom">
+        <button id="sendLight" type="button"></button>
+        <div class="hint">Pinch 🤏 or tap ☀ to send light · tap anywhere else to hang it back / 捏一下或点 ☀ 送光 · 点其他地方放回树上</div>
+      </div>
       <div class="hand-cursor" id="handCursor"></div>
       <div class="hint">Click or pinch 🤏 on a pine branch to hang your wish / 点击或捏合手指，把愿望挂到松树上</div>
 
@@ -407,6 +490,18 @@
     <div class="wishbar">
       <input type="text" id="nickText" class="nick" maxlength="12" placeholder="Nickname / 昵称">
       <input type="text" id="wishText" maxlength="60" placeholder="Write your wish, press Enter / 写下愿望，按回车">
+      <div class="shapes" id="shapes" title="Your Christmas shape — your card becomes it on Dec 25 night / 你的圣诞造型：12 月 25 日晚上，卡片会变成它">
+        <button data-s="" class="on" title="Paper card / 纸卡片">—</button>
+        <button data-s="star" title="Star / 星星"></button>
+        <button data-s="bell" title="Bell / 铃铛"></button>
+        <button data-s="gift" title="Gift / 礼物"></button>
+        <button data-s="stocking" title="Stocking / 圣诞袜"></button>
+        <button data-s="ball" title="Ornament / 圣诞球"></button>
+        <button data-s="snowman" title="Snowman / 雪人"></button>
+        <button data-s="cane" title="Candy cane / 拐杖糖"></button>
+        <button data-s="tree" title="Tree / 圣诞树"></button>
+        <button data-s="snowflake" title="Snowflake / 雪花"></button>
+      </div>
       <label class="pill" title="Others will only see your nickname / 别人只能看到昵称"><input type="checkbox" id="secretWish"> 🔒 Secret / 保密</label>
       <button id="writeBtn">Hang / 挂上</button>
       <label class="pill"><input type="checkbox" id="gesture"> ✋ Gesture / 手势</label>
@@ -573,6 +668,61 @@
 <canvas id="work" width="80" height="60"></canvas>
 
 <script>
+// 🎄 Christmas shapes — flat drawings in the same style and colours as the window illustration
+const SHAPES = (() => {
+  const R = '#b5543c', R2 = '#8f3d2c', G = '#557048', G2 = '#3f5636', Y = '#d9a441', Y2 = '#b98a32',
+        C = '#efe3c6', W = '#f6efe2', B = '#9fb3cf', K = '#4a3a2a', O = '#d9823f';
+  const svg = body => '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>';
+  return {
+    star: svg(`<path d="M32 5 L39.5 23.5 L59 24.5 L44 37 L49 57 L32 46 L15 57 L20 37 L5 24.5 L24.5 23.5Z" fill="${Y}" stroke="${Y}" stroke-width="4" stroke-linejoin="round"/>
+               <path d="M32 14 L36 25 L32 33 L28 25Z" fill="${C}" opacity=".55"/>`),
+    bell: svg(`<path d="M32 12 C21 12 17 23 17 33 C17 41 13 45 10 49 L54 49 C51 45 47 41 47 33 C47 23 43 12 32 12Z" fill="${Y}"/>
+               <rect x="10" y="46" width="44" height="5" rx="2.5" fill="${Y2}"/>
+               <circle cx="32" cy="55" r="5" fill="${Y2}"/>
+               <ellipse cx="25" cy="10" rx="7" ry="4.5" fill="${R}"/><ellipse cx="39" cy="10" rx="7" ry="4.5" fill="${R}"/><circle cx="32" cy="10" r="3.5" fill="${R2}"/>
+               <path d="M24 26 C24 21 27 18 30 17" stroke="${C}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>`),
+    gift: svg(`<rect x="12" y="28" width="40" height="28" rx="2" fill="${R}"/>
+               <rect x="9" y="20" width="46" height="10" rx="2" fill="${R2}"/>
+               <rect x="29" y="20" width="6" height="36" fill="${C}"/>
+               <ellipse cx="25" cy="15" rx="8" ry="5" fill="${C}" transform="rotate(-20 25 15)"/>
+               <ellipse cx="39" cy="15" rx="8" ry="5" fill="${C}" transform="rotate(20 39 15)"/>
+               <circle cx="32" cy="18" r="3.5" fill="${Y}"/>`),
+    stocking: svg(`<path d="M22 17 L42 17 L42 38 C42 49 35 56 24 56 C15 56 11 51 11 46 C11 41 15 38 22 37Z" fill="${R}"/>
+               <path d="M11 46 C11 41 15 38 22 37 L22 46 C18 46 15 48 13 51 C11.5 49.5 11 48 11 46Z" fill="${R2}"/>
+               <rect x="19" y="8" width="26" height="11" rx="4" fill="${C}"/>
+               <circle cx="44" cy="10" r="3" fill="${G}"/>`),
+    ball: svg(`<circle cx="32" cy="37" r="20" fill="${R}"/>
+               <path d="M13 35 C22 39 42 39 51 35 L51 40 C42 44 22 44 13 40Z" fill="${C}"/>
+               <rect x="27" y="12" width="10" height="7" rx="1.5" fill="${Y}"/>
+               <path d="M23 27 C24 24 27 22 30 21" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>`),
+    snowman: svg(`<circle cx="32" cy="44" r="15" fill="${W}"/><circle cx="32" cy="23" r="11" fill="${W}"/>
+               <rect x="22" y="31" width="20" height="5" rx="2.5" fill="${R}"/><rect x="34" y="33" width="5" height="10" rx="2" fill="${R}"/>
+               <rect x="23" y="12" width="18" height="3" rx="1.5" fill="${G2}"/><rect x="26" y="3" width="12" height="10" rx="2" fill="${G2}"/>
+               <circle cx="28" cy="21" r="1.6" fill="${K}"/><circle cx="36" cy="21" r="1.6" fill="${K}"/>
+               <path d="M32 24 L40 26 L32 27Z" fill="${O}"/>
+               <circle cx="32" cy="42" r="1.6" fill="${K}"/><circle cx="32" cy="49" r="1.6" fill="${K}"/>`),
+    cane: svg(`<path d="M38 58 L38 22 C38 11 22 11 22 21" stroke="${W}" stroke-width="9" fill="none" stroke-linecap="round"/>
+               <path d="M38 58 L38 22 C38 11 22 11 22 21" stroke="${R}" stroke-width="9" fill="none" stroke-linecap="butt" stroke-dasharray="5 6"/>
+               <path d="M44 30 C50 28 52 33 49 36 M44 30 C40 25 35 28 37 32" stroke="${G}" stroke-width="3" fill="none" stroke-linecap="round"/>`),
+    tree: svg(`<rect x="28" y="50" width="8" height="9" fill="#8a5a3b"/>
+               <path d="M32 10 L48 30 L40 30 L52 44 L12 44 L24 30 L16 30Z" fill="${G}"/>
+               <path d="M32 10 L48 30 L40 30 L52 44 L32 44Z" fill="${G2}"/>
+               <path d="M12 44 L52 44 L50 51 L14 51Z" fill="${G2}"/>
+               <path d="M32 3 L34.5 8.5 L40 9 L36 12.5 L37 18 L32 15 L27 18 L28 12.5 L24 9 L29.5 8.5Z" fill="${Y}"/>
+               <circle cx="27" cy="36" r="2.5" fill="${R}"/><circle cx="38" cy="25" r="2.5" fill="${C}"/><circle cx="41" cy="39" r="2.5" fill="${Y}"/>`),
+    snowflake: svg(`<g stroke="${W}" stroke-width="4" stroke-linecap="round" fill="none">
+               ${[0, 60, 120].map(a => `<g transform="rotate(${a} 32 32)"><path d="M32 6 L32 58"/><path d="M26 12 L32 18 L38 12"/><path d="M26 52 L32 46 L38 52"/></g>`).join('')}
+               </g><circle cx="32" cy="32" r="4" fill="${B}"/>`),
+  };
+})();
+// 🎨 Card colours — classic Christmas palette (defined first so saved cards can use it right away)
+const CARD_COLORS = {
+  red:    { bg: '#A3262A', fg: '#fbe9e7', light: '#ff5a52', h: 2 },
+  green:  { bg: '#2F5D3A', fg: '#e6f2e6', light: '#5fc27a', h: 135 },
+  gold:   { bg: '#C9A227', fg: '#3b2f10', light: '#ffd24a', h: 45 },
+  navy:   { bg: '#23395B', fg: '#e3ebf7', light: '#6f9cff', h: 218 },
+  silver: { bg: '#C0C4C8', fg: '#2c3036', light: '#f2f5f8', h: 45 },
+};
 /* =====================================================
    0. 基本元素
    ===================================================== */
@@ -1379,6 +1529,12 @@ setInterval(updateTime, 30000);
    ===================================================== */
 let wishes = [];
 try { wishes = JSON.parse(localStorage.getItem('wishes') || '[]'); } catch (e) {}
+// ☀ light sent by others: each one makes the card a little brighter
+const LIGHT_STEP = 0.08;
+function cardGlow(w) {
+  const base = (typeof w.glow === 'number') ? w.glow : 0.1;    // 旧卡没有记录 → 当作没阳光
+  return Math.min(1, base + (w.lights || 0) * LIGHT_STEP);
+}
 function save() { try { localStorage.setItem('wishes', JSON.stringify(wishes)); } catch (e) {} }
 
 function makeCard(w, ghost) {
@@ -1397,7 +1553,7 @@ function makeCard(w, ghost) {
   // 每张卡的亮度 = 挂上那一刻的光（之后不再随现场光线变化）
   // 预览中的卡（ghost）跟着现在的光走，让参与者看到「此刻的光」
   if (!ghost) {
-    const g = (typeof w.glow === 'number') ? w.glow : 0.1;    // 旧卡没有记录 → 当作没阳光
+    const g = cardGlow(w);    // sunlight when hung + light others sent
     el.style.setProperty('--glow', g);
     if (typeof w.hue === 'number') el.style.setProperty('--hue', w.hue);
     // 背面下方的小字：写下的时间和当时的阳光
@@ -1420,10 +1576,19 @@ function makeCard(w, ghost) {
   const orn = document.createElement('div'); orn.className = 'orn';
   orn.innerHTML = '<div class="shape"></div><div class="nm"></div>';
   orn.querySelector('.nm').textContent = w.name || '';
+  if (SHAPES[w.shape]) { el.classList.add('shaped'); orn.querySelector('.shape').innerHTML = SHAPES[w.shape]; }
   orn.querySelector('.shape').style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
   el.appendChild(orn);
   const BULB = ['#ffd98a', '#ff9f7a', '#ffe9c4', '#b9dc8f', '#a9cdf0'];   // warm white, amber, coral, soft green, soft blue
   el.style.setProperty('--bulb', BULB[Math.abs(Math.floor((w.t || w.x * 997) / 1000)) % BULB.length]);
+  // Chosen colour: card paper + its Christmas light (glow still comes from sunlight)
+  const C = CARD_COLORS[w.color];
+  if (C) {
+    el.classList.add('colored');
+    el.style.setProperty('--cc', C.bg);      // card paper
+    el.style.setProperty('--ct', C.fg);      // text
+    el.style.setProperty('--bulb', C.light); // its light on Christmas night
+  }
   el.style.left = w.x + '%';
   el.style.top  = w.y + '%';
   el.style.animationDelay = (-Math.random() * 4).toFixed(2) + 's';
@@ -1431,6 +1596,7 @@ function makeCard(w, ghost) {
   return el;
 }
 function render() {
+  if (window.zoomSrc) { zoomSrc = null; const z = document.getElementById('zoom'); z.className = ''; z.querySelectorAll('.card').forEach(c => c.remove()); }
   cardsEl.innerHTML = '';
   wishes.forEach((w, i) => { makeCard(w).dataset.index = i; });
   renderList();
@@ -1476,6 +1642,30 @@ let pending = null, ghostEl = null;
 const wishText = document.getElementById('wishText');
 
 const nickText = document.getElementById('nickText');
+// 🎨 card colour picker — classic Christmas palette (cream = plain paper)
+let chosenColor = null;     // (colour choice retired; kept so older cards still work)
+let chosenShape = null;     // 🎄 Christmas shape chosen when hanging
+function setShape(v) {
+  chosenShape = SHAPES[v] ? v : null;
+  document.querySelectorAll('#shapes button').forEach(b => b.classList.toggle('on', (b.dataset.s || null) === chosenShape));
+}
+document.querySelectorAll('#shapes button').forEach(b => {
+  if (SHAPES[b.dataset.s]) b.innerHTML = SHAPES[b.dataset.s];
+  b.onclick = () => setShape(b.dataset.s);
+});
+function setColor(c) {
+  chosenColor = CARD_COLORS[c] ? c : null;
+  document.querySelectorAll('#colors button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.c || null) === chosenColor));
+  if (ghostEl && pending) {                        // update the preview card while placing
+    pending.color = chosenColor;
+    const x = ghostEl.style.left, y = ghostEl.style.top;
+    ghostEl.remove(); ghostEl = makeCard({ ...pending, x: 0, y: 0 }, true);
+    ghostEl.style.left = x; ghostEl.style.top = y;
+  }
+}
+document.querySelectorAll('#colors button').forEach(b => b.onclick = () => setColor(b.dataset.c));
+
 function startPlacing() {
   const text = wishText.value.trim();
   const name = nickText.value.trim();
@@ -1485,9 +1675,9 @@ function startPlacing() {
   // 先弹出光线对比，问参与者自己的感觉
   if (!human.asked) { human.asked = true; openLightPop(true); return; }
   if (ghostEl) ghostEl.remove();
-  pending = { name, text, secret: document.getElementById('secretWish').checked };
+  pending = { name, text, secret: document.getElementById('secretWish').checked, color: chosenColor, shape: chosenShape };
   scene.classList.add('placing');
-  ghostEl = makeCard({ name, text, x: 50, y: 40 }, true);
+  ghostEl = makeCard({ name, text, x: 50, y: 40, color: chosenColor }, true);
   wishText.blur();
 }
 // 昵称框按回车 → 跳到愿望框
@@ -1543,9 +1733,10 @@ function tryHang(cx, cy) {
                 glow: +(human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel)).toFixed(3),
                 hue: +hueAt.toFixed(1),
                 ai: +glowNow.toFixed(3), feel: human.feel,
-                light: feat ? lightColor(feat) : null });   // colour of the light at that moment (no photo)
+                light: feat ? lightColor(feat) : null, color: pending.color, shape: pending.shape });   // colour of the light at that moment (no photo)
   human.feel = null; human.asked = false; lpFeelUI();   // next participant starts fresh
   playHangChime(wishes[wishes.length - 1].glow);
+  setShape(null);                                  // next participant chooses again
   document.getElementById('secretWish').checked = false;
   save();
   pending = null; ghostEl = null;
@@ -1602,20 +1793,81 @@ function playFlipSound() {
   try { bell(1319, 0, 0.35, 0.06); } catch (e) {}
 }
 
-function flipCard(el) {
-  const show = !el.classList.contains('flipped');
-  cardsEl.querySelectorAll('.card.flipped').forEach(c => c.classList.remove('flipped'));
+// 🔍 open a card: it leaves the tree, grows in the middle of the window, then flips to show the wish
+const zoomEl = document.getElementById('zoom');
+var zoomSrc = null;
+function closeZoom() {
   clearTimeout(flipTimer);
-  if (show) {
-    playFlipSound();
-    el.classList.add('flipped');
-    flipTimer = setTimeout(() => el.classList.remove('flipped'), 8000);   // 8 秒后自动翻回正面
+  if (!zoomSrc) return;
+  const src = zoomSrc, big = zoomEl.querySelector('.card.zoomed');
+  zoomSrc = null;
+  if (big) {
+    big.classList.remove('flipped');
+    const a = src.getBoundingClientRect(), b = big.getBoundingClientRect();
+    const k = a.width / b.width;
+    big.animate([{ transform: 'none' },
+      { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px) scale(${k})` }],
+      { duration: 450, delay: 250, easing: 'ease-in', fill: 'forwards' });
   }
+  zoomEl.classList.remove('on');
+  setTimeout(() => { if (big) big.remove(); src.classList.remove('away'); if (!zoomSrc) zoomEl.classList.remove('show'); }, 720);
+}
+const sendBtn = document.getElementById('sendLight');
+let lightSent = false;
+function updateSendBtn() {
+  const w = zoomSrc && wishes[zoomSrc.dataset.index];
+  const n = (w && w.lights) || 0;
+  sendBtn.classList.toggle('sent', lightSent);
+  sendBtn.innerHTML = (lightSent ? '✓ Light sent / 已送光' : '☀ Send light / 送一点光') +
+    (n ? '<span class="n">· ' + n + ' received / 收到 ' + n + ' 束光</span>' : '');
+}
+function sendLight() {
+  if (!zoomSrc || lightSent) return;
+  const w = wishes[zoomSrc.dataset.index];
+  if (!w) return;
+  w.lights = (w.lights || 0) + 1;
+  save();
+  lightSent = true;
+  const g = cardGlow(w);
+  zoomSrc.style.setProperty('--glow', g);
+  const big = zoomEl.querySelector('.card.zoomed');
+  if (big) { big.style.setProperty('--glow', g); big.classList.remove('lit'); void big.offsetWidth; big.classList.add('lit'); }
+  playHangChime(0.9);
+  updateSendBtn();
+  clearTimeout(flipTimer);
+  flipTimer = setTimeout(closeZoom, 6000);
+}
+sendBtn.addEventListener('click', e => { e.stopPropagation(); sendLight(); });
+function flipCard(el) {
+  if (zoomSrc) { const same = zoomSrc === el; closeZoom(); if (same) return; }
+  playFlipSound();
+  zoomSrc = el;
+  lightSent = false; updateSendBtn();
+  const big = el.cloneNode(true);
+  big.classList.remove('flipped');
+  big.classList.add('zoomed');
+  const from = document.createElement('div');                   // "— nickname" under the wish
+  from.className = 'from'; from.textContent = '— ' + big.querySelector('.front').textContent;
+  const back = big.querySelector('.back'); back.insertBefore(from, back.querySelector('.meta'));
+  zoomEl.querySelectorAll('.card.zoomed').forEach(c => c.remove());
+  zoomEl.prepend(big);
+  zoomEl.classList.add('show');
+  const a = el.getBoundingClientRect(), b = big.getBoundingClientRect();
+  const k = a.width / b.width;
+  el.classList.add('away');
+  requestAnimationFrame(() => zoomEl.classList.add('on'));
+  big.animate([
+    { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px) scale(${k})` },
+    { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  setTimeout(() => big.classList.add('flipped'), 550);          // then turn it over
+  clearTimeout(flipTimer);
+  flipTimer = setTimeout(closeZoom, 9000);                      // goes back to the tree after 9 s
 }
 
 scene.addEventListener('mousemove', e => moveGhost(e.clientX, e.clientY));
 scene.addEventListener('click', e => {
   if (pending) { tryHang(e.clientX, e.clientY); return; }
+  if (zoomSrc) { closeZoom(); return; }
   const c = cardAt(e.clientX, e.clientY);
   if (c) flipCard(c);
 });
@@ -1799,6 +2051,7 @@ function handStep() {
       pinching = true;
       handCursor.classList.add('pinch');
       if (target) tryHang(target.x, target.y);
+      else if (zoomSrc) sendLight();           // 🤏 while a card is open = send it light
     }
   } else if (ratio > pinchOff()) {          // 松开
     pinching = false; pinchFrames = 0;
