@@ -987,6 +987,12 @@ document.getElementById('tmOff').onclick = () => {
 
 async function aiPredict() {
   if (!ai.model || ai.busy || !camOn || video.readyState < 2) return;
+  // The AI and the hand tracker share the computer's graphics chip.
+  // With gestures on, check the light less often (every 1.5 s) so the hand cursor stays smooth.
+  // 手势开着时，AI 每 1.5 秒判断一次（光线变化很慢），把算力留给手势
+  const gap = gestureOn ? 1500 : 300, nowT = performance.now();
+  if (nowT - (ai.lastRun || 0) < gap) return;
+  ai.lastRun = nowT;
   ai.busy = true;
   try {
     // Teachable Machine 网页摄像头默认是镜像的，所以这里也用镜像（第二个参数 true）
@@ -1383,8 +1389,7 @@ function makeCard(w, ghost) {
       meta.className = 'meta';
       const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(w.t));
       const FEEL = { 0: '☁️', 0.5: '🌤', 1: '☀️' };
-      meta.textContent = time + (g >= 0.5 ? ' ☀️' : '')
-        + (w.feel !== undefined && w.feel !== null ? ' · 🤖' + Math.round(((w.ai ?? g) - 0.05) / 0.95 * 100) + '% · 🙂' + FEEL[w.feel] : '');
+      meta.textContent = time + (g >= 0.5 ? ' ☀' : '');
       back.appendChild(meta);
     }
   }
