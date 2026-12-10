@@ -76,6 +76,13 @@
     box-shadow: 0 4px 14px rgba(0,0,0,0.35); display: none; z-index: 4;
   }
   .cam-float.on { display: block; }
+  .cam-off {
+    position: absolute; right: 14px; bottom: 14px; z-index: 6; display: none;
+    background: rgba(20,22,28,0.85); color: #fff; border: 1px solid #f2c14e; border-radius: 12px;
+    padding: 10px 14px; font-size: 14px; line-height: 1.4; text-align: left; cursor: pointer;
+  }
+  .cam-off.show { display: block; }
+  .cam-off small { color: #c9ccd3; }
   .cam-badge {
     font-size: 11px; color: #fff; background: rgba(0,0,0,0.6);
     padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -381,6 +388,7 @@
       <div class="hint">Click or pinch 🤏 on a pine branch to hang your wish / 点击或捏合手指，把愿望挂到松树上</div>
 
       <!-- 角落的小摄像头（开启后出现） -->
+      <button class="cam-off" id="camOff">📷 Turn on camera / 开启摄像头<br><small id="camOffWhy">Click here, then choose “Allow” / 点这里，然后选“允许”</small></button>
       <div class="cam-float" id="camFloat">
         <div class="cam-box">
           <video id="video" autoplay playsinline muted></video>
@@ -628,15 +636,31 @@ async function startCamera() {
     });
     document.getElementById('camPh').style.display = 'none';
     document.getElementById('camFloat').classList.add('on');
+    document.getElementById('camOff').classList.remove('show');
     camOn = true;
     return true;
   } catch (e) {
+    const why = document.getElementById('camOffWhy');
+    why.textContent = e.name === 'NotAllowedError'
+      ? 'Blocked — click 🔒 / camera icon in the address bar → Allow, then reload / 已被阻止：点地址栏左边的图标 → 摄像头选“允许”，再刷新'
+      : e.name === 'NotReadableError'
+      ? 'Camera is busy — close Zoom / FaceTime / other tabs / 摄像头被占用：请关闭 Zoom、FaceTime 或其他标签页'
+      : e.name === 'NotFoundError'
+      ? 'No camera found / 找不到摄像头'
+      : 'Click to try again / 点这里重试（' + e.name + '）';
+    document.getElementById('camOff').classList.add('show');
     document.getElementById('camPh').innerHTML =
       'Cannot open camera / 无法打开摄像头<br>' + e.name;
     return false;
   }
 }
 document.getElementById('camBtn').onclick = startCamera;
+// Visible fallback: if the camera is not running a few seconds after loading, show the button
+document.getElementById('camOff').onclick = () => {
+  if (ai.model) startCamera().then(ok => { if (ok && !ai.timer) ai.timer = setInterval(aiPredict, 300); });
+  else document.getElementById('tmLoad').click();
+};
+setTimeout(() => { if (!camOn) document.getElementById('camOff').classList.add('show'); }, 6000);
 
 const manual = document.getElementById('manual');
 const slider = document.getElementById('slider');
