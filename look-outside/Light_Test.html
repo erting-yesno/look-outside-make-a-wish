@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Camera Light Monitor</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --line: #2a2f3a;
+    --text: #e8e6e1;
+    --muted: #8a8f99;
+    --accent: #f2c14e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    padding: 24px 16px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 {
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    font-weight: 500;
+    margin: 0 0 16px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .video-box {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);          /* 镜像显示，更直观 */
+  }
+  .placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; color: var(--muted); font-size: 14px;
+    text-align: center; padding: 16px;
+  }
+  button {
+    background: var(--accent);
+    color: #1a1a1a;
+    border: 0; border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line);
+  }
+  .controls { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .big {
+    font-size: 48px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .bar {
+    height: 8px; background: #000; border-radius: 4px;
+    margin-top: 12px; overflow: hidden;
+  }
+  .bar > div {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #444, var(--accent), #fff6d8);
+    transition: width 0.2s;
+  }
+  .section { margin-top: 20px; }
+
+  .rgb { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .rgb .cell {
+    background: #000; border-radius: 8px; padding: 10px; text-align: center;
+  }
+  .rgb .ch { font-size: 12px; font-weight: 700; }
+  .rgb .val { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .r .ch { color: #ff6b6b; } .g .ch { color: #5fd38d; } .b .ch { color: #5aa9ff; }
+
+  .swatch-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .swatch { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #000; }
+
+  .level {
+    font-size: 22px; font-weight: 700;
+  }
+  .level small { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+  canvas#chart { width: 100%; height: 120px; display: block; background: #000; border-radius: 8px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 16px; line-height: 1.6; }
+  #work { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CAMERA LIGHT MONITOR · 摄像头光照检测</h1>
+
+  <div class="grid">
+    <!-- 左：摄像头画面 -->
+    <div class="panel">
+      <div class="video-box">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="placeholder" id="placeholder">
+          <div>Click the button below and allow camera access<br>点击下方按钮，允许浏览器访问摄像头</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="startBtn">Start Camera / 开启摄像头</button>
+        <button id="stopBtn" class="secondary">Stop / 停止</button>
+        <button id="saveBtn" class="secondary">Export CSV / 导出数据</button>
+      </div>
+
+      <div class="section">
+        <div class="label">Brightness History / 亮度变化曲线 (Last 2 min / 最近 2 分钟)</div>
+        <canvas id="chart"></canvas>
+      </div>
+    </div>
+
+    <!-- 右：数据 -->
+    <div class="panel">
+      <div class="label">Brightness / 画面亮度</div>
+      <div class="big"><span id="brightness">--</span><span style="font-size:24px">%</span></div>
+      <div class="bar"><div id="bar"></div></div>
+
+      <div class="section">
+        <div class="label">RGB Values / RGB 数值 (Average Color / 画面平均色)</div>
+        <div class="rgb">
+          <div class="cell r"><div class="ch">R</div><div class="val" id="r">--</div></div>
+          <div class="cell g"><div class="ch">G</div><div class="val" id="g">--</div></div>
+          <div class="cell b"><div class="ch">B</div><div class="val" id="b">--</div></div>
+        </div>
+        <div class="swatch-row"><div class="swatch" id="swatch"></div><span id="hex">#------</span></div>
+      </div>
+
+      <div class="section">
+        <div class="label">Light Level / 光照等级</div>
+        <div class="level" id="level">--</div>
+      </div>
+
+      <p class="note">
+        Note: This measures the <b>relative brightness</b> of the camera image, not the real physical light intensity (lux).
+        The camera's auto-exposure evens out the image, so changes may look smaller than what your eyes perceive.<br>
+        说明：这里检测的是摄像头画面的<b>相对亮度</b>，并非真实的物理光照强度（lux）。
+        摄像头的自动曝光会让画面亮度“被拉平”，所以数值变化可能比肉眼感受的小。
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- 隐藏的小画布：把视频缩小后读取像素，计算更快 -->
+<canvas id="work" width="80" height="60"></canvas>
+
+<script>
+  const video       = document.getElementById('video');
+  const placeholder = document.getElementById('placeholder');
+  const work        = document.getElementById('work');
+  const ctx         = work.getContext('2d', { willReadFrequently: true });
+  const chart       = document.getElementById('chart');
+  const cctx        = chart.getContext('2d');
+
+  let stream = null;
+  let running = false;
+  let history = [];               // 每 0.5 秒记录一次 { t, brightness, r, g, b }
+  const MAX_POINTS = 240;         // 240 × 0.5s = 2 分钟
+  let lastSample = 0;
+  let smooth = null;              // 平滑后的亮度，避免数字乱跳
+
+  // ---------- 光照等级划分（可以按需要调整阈值）----------
+  function getLevel(p) {
+    if (p < 15) return ['很暗', 'Very Dark'];
+    if (p < 35) return ['偏暗', 'Dim'];
+    if (p < 60) return ['适中', 'Normal'];
+    if (p < 80) return ['明亮', 'Bright'];
+    return ['很亮', 'Very Bright'];
+  }
+
+  // ---------- 开启摄像头 ----------
+  async function start() {
+    if (running) return;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      video.srcObject = stream;
+      placeholder.style.display = 'none';
+      running = true;
+      requestAnimationFrame(loop);
+    } catch (err) {
+      placeholder.style.display = 'flex';
+      placeholder.innerHTML = '<div>Cannot open camera / 无法打开摄像头：' + err.name +
+        '<br>Check the camera permission on the left of the address bar, or open this page in Chrome.' +
+        '<br>请检查浏览器地址栏左侧的摄像头权限，或换用 Chrome 打开。</div>';
+    }
+  }
+
+  function stop() {
+    running = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+    placeholder.style.display = 'flex';
+    placeholder.innerHTML = '<div>Camera stopped / 摄像头已停止</div>';
+  }
+
+  // ---------- 每一帧：读取像素，计算平均 RGB 与亮度 ----------
+  function loop(now) {
+    if (!running) return;
+
+    if (video.readyState >= 2) {
+      ctx.drawImage(video, 0, 0, work.width, work.height);
+      const data = ctx.getImageData(0, 0, work.width, work.height).data;
+
+      let rSum = 0, gSum = 0, bSum = 0;
+      const n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        rSum += data[i];
+        gSum += data[i + 1];
+        bSum += data[i + 2];
+      }
+      const r = rSum / n, g = gSum / n, b = bSum / n;
+
+      // 感知亮度公式（人眼对绿色最敏感）
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;   // 0 ~ 255
+      const pct = lum / 255 * 100;                      // 0 ~ 100 %
+
+      smooth = smooth === null ? pct : smooth * 0.85 + pct * 0.15;
+
+      updateUI(smooth, r, g, b);
+
+      if (now - lastSample > 500) {
+        lastSample = now;
+        history.push({ t: new Date(), brightness: smooth, r, g, b });
+        if (history.length > MAX_POINTS) history.shift();
+        drawChart();
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function updateUI(pct, r, g, b) {
+    document.getElementById('brightness').textContent = pct.toFixed(1);
+    document.getElementById('bar').style.width = pct.toFixed(1) + '%';
+    document.getElementById('r').textContent = Math.round(r);
+    document.getElementById('g').textContent = Math.round(g);
+    document.getElementById('b').textContent = Math.round(b);
+
+    const hex = '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    document.getElementById('swatch').style.background = hex;
+    document.getElementById('hex').textContent = hex.toUpperCase();
+
+    const [zh, en] = getLevel(pct);
+    document.getElementById('level').innerHTML = en + ' / ' + zh;
+  }
+
+  // ---------- 亮度曲线 ----------
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = chart.clientWidth, h = chart.clientHeight;
+    if (chart.width !== w * dpr) { chart.width = w * dpr; chart.height = h * dpr; }
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cctx.clearRect(0, 0, w, h);
+
+    // 网格线 25 / 50 / 75 %
+    cctx.strokeStyle = '#222';
+    cctx.lineWidth = 1;
+    [25, 50, 75].forEach(p => {
+      const y = h - p / 100 * h;
+      cctx.beginPath(); cctx.moveTo(0, y); cctx.lineTo(w, y); cctx.stroke();
+    });
+
+    if (history.length < 2) return;
+    cctx.strokeStyle = '#f2c14e';
+    cctx.lineWidth = 2;
+    cctx.beginPath();
+    history.forEach((p, i) => {
+      const x = i / (MAX_POINTS - 1) * w;
+      const y = h - p.brightness / 100 * h;
+      i === 0 ? cctx.moveTo(x, y) : cctx.lineTo(x, y);
+    });
+    cctx.stroke();
+  }
+
+  // ---------- 导出 CSV，方便记录窗外光线变化 ----------
+  function saveCSV() {
+    if (!history.length) { alert('No data yet. Please start the camera first.\n还没有数据，请先开启摄像头。'); return; }
+    const rows = ['time,brightness,r,g,b'];
+    history.forEach(p => rows.push([
+      p.t.toLocaleTimeString(), p.brightness.toFixed(1),
+      Math.round(p.r), Math.round(p.g), Math.round(p.b)
+    ].join(',')));
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'light_data.csv';
+    a.click();
+  }
+
+  document.getElementById('startBtn').onclick = start;
+  document.getElementById('stopBtn').onclick  = stop;
+  document.getElementById('saveBtn').onclick  = saveCSV;
+  window.addEventListener('resize', drawChart);
+  drawChart();
+</script>
+</body>
+</html>
