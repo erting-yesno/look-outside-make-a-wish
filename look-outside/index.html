@@ -161,7 +161,10 @@
   }
   .card .front { font-weight: 700; font-size: 1.1em; }
   .card .back { flex-direction: column; gap: 4px; }
-  .card .meta { font-size: 0.75em; opacity: 0.6; }
+  .card .meta { font-size: 0.75em; opacity: 0.75; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  /* the colour of the light on the writer's face at that moment */
+  .card .lightdot { width: 1.6em; height: 1.6em; border-radius: 50%; flex: none;
+    border: 1px solid rgba(74,58,34,0.35); box-shadow: 0 0 6px var(--lc); background: var(--lc); }
   .card .back {
     transform: rotateY(180deg); font-size: 0.85em;
     background: hsl(var(--hue), calc(12% + var(--glow) * 55%), calc(55% + var(--glow) * 38%));
@@ -327,6 +330,7 @@
   /* Presentation mode: hide dev tools (Shift+S opens settings) */
   body.presentation #openDrawer { display: none; }
   body.presentation .dev-only { display: none; }
+  body.presentation .pill:has(#gesture) { display: none; }   /* gestures are always on */
 </style>
 </head>
 <body class="presentation">
@@ -657,9 +661,10 @@ async function startCamera() {
 }
 document.getElementById('camBtn').onclick = startCamera;
 // Visible fallback: if the camera is not running a few seconds after loading, show the button
-document.getElementById('camOff').onclick = () => {
-  if (ai.model) startCamera().then(ok => { if (ok && !ai.timer) ai.timer = setInterval(aiPredict, 300); });
+document.getElementById('camOff').onclick = async () => {
+  if (ai.model) { const ok = await startCamera(); if (ok && !ai.timer) ai.timer = setInterval(aiPredict, 300); }
   else document.getElementById('tmLoad').click();
+  setTimeout(autoGesture, 1500);
 };
 setTimeout(() => { if (!camOn) document.getElementById('camOff').classList.add('show'); }, 6000);
 
@@ -795,6 +800,18 @@ function lpColor(f) {                   // colour from the red/blue share, shown
   const r = f[1], b = f[2], g = Math.max(0, 1 - r - b);
   const m = Math.max(r, g, b) || 1;
   return 'rgb(' + [r, g, b].map(v => Math.round(v / m * 240)).join(',') + ')';
+}
+// Colour of the light for the card: cool white → pale gold (sunlight) → orange (lamp)
+function lightColor(f) {
+  const stops = [[0, [223, 232, 246]], [0.45, [255, 243, 207]], [0.7, [255, 211, 110]], [1, [255, 148, 64]]];
+  const w = lpWarm(f);
+  for (let i = 1; i < stops.length; i++) {
+    if (w <= stops[i][0]) {
+      const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = (w - a) / (b - a);
+      return 'rgb(' + ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(',') + ')';
+    }
+  }
+  return 'rgb(255,148,64)';
 }
 function lpWarm(f) {                    // 0 = cool/blue … 1 = warm/golden
   return Math.min(1, Math.max(0, ((f[1] - f[2]) + 0.12) / 0.3));
@@ -1389,7 +1406,13 @@ function makeCard(w, ghost) {
       meta.className = 'meta';
       const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(w.t));
       const FEEL = { 0: '☁️', 0.5: '🌤', 1: '☀️' };
-      meta.textContent = time + (g >= 0.5 ? ' ☀' : '');
+      if (w.light) {
+        const dot = document.createElement('span');
+        dot.className = 'lightdot'; dot.style.setProperty('--lc', w.light);
+        dot.title = 'The light when this wish was written / 写下愿望那一刻的光';
+        meta.appendChild(dot);
+      }
+      meta.appendChild(document.createTextNode(time + (g >= 0.5 ? ' ☀' : '')));
       back.appendChild(meta);
     }
   }
@@ -1428,7 +1451,7 @@ function renderList() {
     const g = typeof w.glow === 'number' ? w.glow : 0.1;
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = g >= 0.5 ? '#f2c14e' : '#6b6f78';      // 黄点 = 阳光下写的
+    dot.style.background = w.light || (g >= 0.5 ? '#f2c14e' : '#6b6f78');   // the light's colour (or yellow = sunlight)
     const txt = document.createElement('div');
     txt.className = 'txt';
     const b = document.createElement('b'); b.textContent = w.name || 'Anonymous / 匿名';
@@ -1519,7 +1542,8 @@ function tryHang(cx, cy) {
                 x: p.x, y: p.y, t: Date.now(),
                 glow: +(human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel)).toFixed(3),
                 hue: +hueAt.toFixed(1),
-                ai: +glowNow.toFixed(3), feel: human.feel });
+                ai: +glowNow.toFixed(3), feel: human.feel,
+                light: feat ? lightColor(feat) : null });   // colour of the light at that moment (no photo)
   human.feel = null; human.asked = false; lpFeelUI();   // next participant starts fresh
   playHangChime(wishes[wishes.length - 1].glow);
   document.getElementById('secretWish').checked = false;
@@ -1612,6 +1636,15 @@ let gestureOn = false, landmarker = null, loading = false;
 let lastVideoTime = -1, cur = null, pinching = false;
 
 function setStatus(t) { handStatus.textContent = 'Hand / 手：' + t; }
+
+// Gestures start automatically (no need to tick the box)
+// 手势自动开启，不用勾选
+function autoGesture() {
+  const g = document.getElementById('gesture');
+  if (!g.checked) g.checked = true;
+  g.dispatchEvent(new Event('change'));
+}
+window.addEventListener('load', () => setTimeout(autoGesture, 1500));
 
 document.getElementById('gesture').onchange = async e => {
   gestureOn = e.target.checked;
