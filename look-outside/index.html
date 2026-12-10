@@ -403,6 +403,7 @@
     <div class="wishbar">
       <input type="text" id="nickText" class="nick" maxlength="12" placeholder="Nickname / 昵称">
       <input type="text" id="wishText" maxlength="60" placeholder="Write your wish, press Enter / 写下愿望，按回车">
+      <label class="pill" title="Others will only see your nickname / 别人只能看到昵称"><input type="checkbox" id="secretWish"> 🔒 Secret / 保密</label>
       <button id="writeBtn">Hang / 挂上</button>
       <label class="pill"><input type="checkbox" id="gesture"> ✋ Gesture / 手势</label>
       <button class="secondary" id="lightBtn">💡 Light / 光线</button>
@@ -1365,7 +1366,9 @@ function makeCard(w, ghost) {
   const front = document.createElement('div'); front.className = 'face front';
   const back  = document.createElement('div'); back.className  = 'face back';
   front.textContent = w.name || 'Anonymous / 匿名';
-  back.textContent  = w.text;
+  back.textContent  = w.secret
+    ? '🔒 A secret wish — only the sun knows. / 秘密愿望，只有阳光知道。'
+    : w.text;
   inner.append(front, back); el.appendChild(inner);
 
   // 每张卡的亮度 = 挂上那一刻的光（之后不再随现场光线变化）
@@ -1424,7 +1427,7 @@ function renderList() {
     const txt = document.createElement('div');
     txt.className = 'txt';
     const b = document.createElement('b'); b.textContent = w.name || 'Anonymous / 匿名';
-    const s = document.createElement('span'); s.textContent = ' · ' + w.text + (w.t ? ' · ' + fmt.format(new Date(w.t)) : '');
+    const s = document.createElement('span'); s.textContent = ' · ' + (w.secret ? '🔒 secret / 保密' : w.text) + (w.t ? ' · ' + fmt.format(new Date(w.t)) : '');
     txt.append(b, s);
     const del = document.createElement('button');
     del.textContent = '✕ Delete / 删除';
@@ -1454,7 +1457,7 @@ function startPlacing() {
   // 先弹出光线对比，问参与者自己的感觉
   if (!human.asked) { human.asked = true; openLightPop(true); return; }
   if (ghostEl) ghostEl.remove();
-  pending = { name, text };
+  pending = { name, text, secret: document.getElementById('secretWish').checked };
   scene.classList.add('placing');
   ghostEl = makeCard({ name, text, x: 50, y: 40 }, true);
   wishText.blur();
@@ -1506,11 +1509,15 @@ function tryHang(cx, cy) {
   const p = freeSpot(scenePct(cx, cy));
   // 记录挂上这一刻的光：发光强度和色调
   const hueAt = parseFloat(getComputedStyle(root).getPropertyValue('--hue')) || 45;
-  wishes.push({ name: pending.name, text: pending.text, x: p.x, y: p.y, t: Date.now(),
+  // 🔒 Secret wish: the text is NOT saved anywhere — only the nickname and the light remain
+  wishes.push({ name: pending.name, text: pending.secret ? '' : pending.text, secret: !!pending.secret,
+                x: p.x, y: p.y, t: Date.now(),
                 glow: +(human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel)).toFixed(3),
                 hue: +hueAt.toFixed(1),
                 ai: +glowNow.toFixed(3), feel: human.feel });
   human.feel = null; human.asked = false; lpFeelUI();   // next participant starts fresh
+  playHangChime(wishes[wishes.length - 1].glow);
+  document.getElementById('secretWish').checked = false;
   save();
   pending = null; ghostEl = null;
   scene.classList.remove('placing');
@@ -1531,11 +1538,47 @@ function cardAt(cx, cy) {
   return null;
 }
 let flipTimer = null;
+/* ---------- 🔔 Sounds (made in the browser, no sound files) ----------
+   Hang: a soft wind-chime. Wishes written in sunlight ring higher and brighter.
+   Flip: a short, quiet paper tick. */
+let audioCtx = null;
+function audio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+// any first click / key press unlocks sound (browsers require this)
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { try { audio(); } catch (e) {} }, { once: true }));
+function bell(freq, start, dur, vol) {
+  const ctx = audio(), t = ctx.currentTime + start;
+  [1, 2.76].forEach((mult, k) => {              // bell = base tone + a soft overtone
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq * mult;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * (k ? 0.25 : 1), t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * (k ? 0.5 : 1));
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+function playHangChime(glow) {
+  try {
+    const sunny = (glow || 0) >= 0.5;
+    // pentatonic notes; sunny wishes use a higher, brighter set
+    const notes = sunny ? [784, 988, 1175, 1568] : [523, 659, 784];
+    notes.forEach((f, i) => bell(f, i * 0.12, sunny ? 2.2 : 1.6, sunny ? 0.16 : 0.12));
+  } catch (e) {}
+}
+function playFlipSound() {
+  try { bell(1319, 0, 0.35, 0.06); } catch (e) {}
+}
+
 function flipCard(el) {
   const show = !el.classList.contains('flipped');
   cardsEl.querySelectorAll('.card.flipped').forEach(c => c.classList.remove('flipped'));
   clearTimeout(flipTimer);
   if (show) {
+    playFlipSound();
     el.classList.add('flipped');
     flipTimer = setTimeout(() => el.classList.remove('flipped'), 8000);   // 8 秒后自动翻回正面
   }
