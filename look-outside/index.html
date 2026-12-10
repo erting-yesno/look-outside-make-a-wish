@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Look Outside, Make a Wish</title>
+<style>
+  :root {
+    --bg: #1d1f24;
+    --panel: #26292f;
+    --line: #3a3e47;
+    --text: #f1ede4;
+    --muted: #a3a7af;
+    --accent: #f2c14e;
+    --glow: 0.1;                     /* 卡片发光强度 0~1：默认暗，阳光照到时变亮 */
+    --hue: 45;                       /* 卡片光的色调：自然光偏柔和白黄，室内光偏暖橙 */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif;
+    padding: 14px 16px;
+  }
+  /* 整个页面放在一屏内：上面标题，中间许愿树，下面一条许愿栏 */
+  .app { --w: min(100%, calc((100vh - 190px) * 2000 / 1126)); }
+  header, .scene, .wishbar { width: var(--w); margin-left: auto; margin-right: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
+  h1 small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .head-right { display: flex; align-items: center; gap: 10px; }
+  .clock { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .icon-btn { background: transparent; color: var(--text); border: 1px solid var(--line); padding: 7px 12px; }
+
+  /* ---------- 场景 ---------- */
+  .scene {
+    position: relative; aspect-ratio: 2000 / 1126;
+    border-radius: 14px; overflow: hidden; background: #000;
+    cursor: default; user-select: none;
+  }
+
+  /* 雨、雪的粒子层，和天气提示 */
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .weather-msg {
+    position: absolute; left: 14px; top: 14px; max-width: 60%;
+    background: rgba(20, 24, 32, 0.55); color: #fff; backdrop-filter: blur(4px);
+    padding: 8px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45;
+    pointer-events: none; display: none;
+  }
+  .weather-msg.show { display: block; }
+  .weather-msg small { opacity: 0.75; }
+
+  /* ---------- 场景下方的许愿栏 ---------- */
+  .wishbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 12px; padding: 10px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  .wishbar input[type=text] {
+    flex: 1 1 260px; min-width: 0; height: 42px;
+    background: #15171b; color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 0 14px; font: inherit; font-size: 15px;
+  }
+  .wishbar input.nick { flex: 0 1 160px; }
+  .wishbar button { height: 42px; padding: 0 18px; font-size: 14px; border-radius: 10px; }
+  .pill {
+    display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: 10px; font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  .pill:has(input:checked) { border-color: var(--accent); color: var(--accent); }
+  .status { font-size: 12px; color: var(--muted); flex-basis: 100%; padding-left: 4px; }
+
+  /* ---------- 场景角落的小摄像头 ---------- */
+  .cam-float {
+    position: absolute; right: 12px; bottom: 12px; width: 17%; min-width: 130px;
+    border-radius: 10px; overflow: hidden; background: #000;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35); display: none; z-index: 4;
+  }
+  .cam-float.on { display: block; }
+  .cam-badge {
+    font-size: 11px; color: #fff; background: rgba(0,0,0,0.6);
+    padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ---------- 设置抽屉（调试数据都放这里） ---------- */
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100vh; width: min(380px, 100vw);
+    background: var(--bg); border-left: 1px solid var(--line);
+    padding: 16px; overflow-y: auto; z-index: 20;
+    transform: translateX(100%); transition: transform 0.3s ease;
+    box-shadow: -10px 0 30px rgba(0,0,0,0.35);
+  }
+  .drawer.open { transform: none; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 700; }
+  .drawer .panel { margin-bottom: 12px; }
+  .wish-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+  .wish-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    background: #15171b; border-radius: 8px; font-size: 12px;
+  }
+  .wish-row:hover { outline: 1px solid var(--accent); }
+  .wish-row .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wish-row .txt b { color: var(--text); }
+  .wish-row .txt span { color: var(--muted); }
+  .wish-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .wish-row button { padding: 4px 8px; font-size: 11px; background: transparent; color: #ff8a8a; border: 1px solid #5a3a3a; }
+  .card.highlight { outline: 3px solid var(--accent); outline-offset: 3px; z-index: 4; animation-play-state: paused; }
+  .empty-note { font-size: 12px; color: var(--muted); }
+  .scene.placing { cursor: crosshair; }
+  .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .sun, .night-veil, .cloud { transition: all 2s ease; }
+  #bgImg { transition: filter 2s ease; }
+
+  /* ---------- 许愿卡 ---------- */
+  .card {
+    /* 竖长的许愿签：顶部有小孔和挂绳；正面 = 昵称，背面 = 愿望 */
+    position: absolute; transform: translate(-50%, 0);
+    width: 6.5%; min-width: 56px;
+    color: #4a3a22; border-radius: 3px 3px 6px 6px;
+    font-size: clamp(9px, 0.85vw, 12px); line-height: 1.35; text-align: center;
+    word-break: break-word;
+    perspective: 600px;
+    scale: 1; transition: scale 0.4s;
+    box-shadow:
+      0 0 calc(var(--glow) * 28px) calc(var(--glow) * 8px) hsla(var(--hue), 100%, 72%, calc(var(--glow) * 0.9)),
+      0 2px 4px rgba(0,0,0,0.25);
+    filter: brightness(calc(0.7 + var(--glow) * 0.45));
+    transition: box-shadow 0.6s, filter 0.6s, background 0.6s;
+    animation: sway 4s ease-in-out infinite alternate;
+    transform-origin: 50% -14px;
+    pointer-events: none;            /* 卡片不挡住下面的树枝，可以继续在附近挂 */
+  }
+  .card::before {                    /* 挂绳 */
+    content: ""; position: absolute; left: 50%; top: -14px;
+    width: 1px; height: 14px; background: rgba(255,255,255,0.7);
+  }
+  .card::after {                     /* 小孔 */
+    content: ""; position: absolute; left: 50%; top: 5px; width: 5px; height: 5px;
+    margin-left: -2.5px; border-radius: 50%; background: rgba(74,58,34,0.35);
+  }
+  .card.ghost { opacity: 0.75; pointer-events: none; animation: none; }
+  .card .inner {
+    display: grid; transform-style: preserve-3d;
+    transition: transform 0.6s ease;
+  }
+  .card.flipped .inner { transform: rotateY(180deg); }
+  .card.flipped { scale: 1.7; z-index: 3; animation-play-state: paused; }
+  .card .face {
+    grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    min-height: clamp(56px, 6vw, 84px); padding: 14px 5px 8px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: inherit;
+    /* 没阳光（glow≈0）：灰暗的旧纸；有阳光（glow≈1）：明亮温暖的纸 */
+    background: hsl(var(--hue), calc(15% + var(--glow) * 70%), calc(48% + var(--glow) * 42%));
+  }
+  .card .front { font-weight: 700; font-size: 1.1em; }
+  .card .back { flex-direction: column; gap: 4px; }
+  .card .meta { font-size: 0.75em; opacity: 0.6; }
+  .card .back {
+    transform: rotateY(180deg); font-size: 0.85em;
+    background: hsl(var(--hue), calc(12% + var(--glow) * 55%), calc(55% + var(--glow) * 38%));
+  }
+  @keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+
+  /* ---------- 🎄 Christmas night: 3 styles (Settings → Christmas style) ----------
+     Each wish keeps its own --glow from the moment it was hung:
+     wishes written in sunlight shine brightest, the others glow softly. */
+  .card .orn { display: none; }
+  #fairyLights { display: none; }
+  @keyframes twinkle { from { opacity: 0.55; } to { opacity: 1; } }
+
+  /* 1) Lantern: same paper card, lit warmly from inside + string lights on the trees */
+  .scene.xmas.st-lantern #fairyLights { display: inline; }
+  .scene.xmas.st-lantern .card {
+    filter: none;
+    box-shadow:
+      0 0 calc(10px + var(--glow) * 30px) calc(2px + var(--glow) * 8px) rgba(255, 196, 110, calc(0.35 + var(--glow) * 0.55)),
+      0 2px 4px rgba(0,0,0,0.3);
+  }
+  .scene.xmas.st-lantern .card .face {
+    color: #5a3c14;
+    background: radial-gradient(circle at 50% 55%,
+      hsl(46, 100%, calc(80% + var(--glow) * 12%)) 0%,
+      hsl(40, 85%, calc(62% + var(--glow) * 16%)) 60%,
+      hsl(34, 70%, calc(46% + var(--glow) * 14%)) 100%);
+  }
+
+  /* 2 & 3) Bulb / Star: a small light on the tree; point at it to open the paper card */
+  .scene.xmas.st-bulb .card, .scene.xmas.st-star .card { box-shadow: none; filter: none; }
+  .scene.xmas.st-bulb .card::after, .scene.xmas.st-star .card::after { display: none; }
+  .scene.xmas.st-bulb .card::before, .scene.xmas.st-star .card::before { height: 10px; top: -10px; background: rgba(40,40,30,0.7); }
+  .scene.xmas.st-bulb .card .inner, .scene.xmas.st-star .card .inner { opacity: 0; transition: opacity 0.3s, transform 0.6s; }
+  .scene.xmas.st-bulb .card.flipped .inner, .scene.xmas.st-star .card.flipped .inner { opacity: 1; }
+  .scene.xmas.st-bulb .card .orn, .scene.xmas.st-star .card .orn {
+    display: block; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    text-align: center; pointer-events: none; transition: opacity 0.3s;
+  }
+  .scene.xmas .card.flipped .orn { opacity: 0; }
+  .card .orn .shape { margin: 0 auto; animation: twinkle 1.8s ease-in-out infinite alternate; }
+  .card .orn .nm {
+    margin-top: 4px; font-size: 0.95em; font-weight: 700; color: #fff3d6; white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  }
+  /* bulb */
+  .scene.xmas.st-bulb .orn .shape {
+    width: 22px; height: 30px;
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: radial-gradient(circle at 50% 40%, #fffaf0 0 18%, var(--bulb) 55%);
+    box-shadow: 0 0 calc(14px + var(--glow) * 30px) calc(3px + var(--glow) * 10px) var(--bulb);
+    filter: brightness(calc(0.85 + var(--glow) * 0.3));
+    position: relative;
+  }
+  .scene.xmas.st-bulb .orn .shape::before {   /* little socket */
+    content: ""; position: absolute; left: 50%; top: -7px; width: 11px; height: 8px;
+    margin-left: -5.5px; border-radius: 2px; background: #3d4a3a;
+  }
+  /* star */
+  .scene.xmas.st-star .orn { filter: drop-shadow(0 0 calc(4px + var(--glow) * 14px) rgba(255, 214, 120, calc(0.5 + var(--glow) * 0.5))); }
+  .scene.xmas.st-star .orn .shape {
+    width: 40px; height: 40px;
+    background: hsl(44, 90%, calc(58% + var(--glow) * 22%));
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  }
+
+
+  .hint {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); color: #fff; font-size: 13px;
+    padding: 6px 12px; border-radius: 20px; display: none; white-space: nowrap;
+  }
+  .scene.placing .hint { display: block; }
+
+  /* ---------- 手势光标 ---------- */
+  .hand-cursor {
+    position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+    border-radius: 50%; border: 3px solid #fff; background: rgba(242,193,78,0.35);
+    box-shadow: 0 0 10px rgba(0,0,0,0.4);
+    pointer-events: none; display: none; z-index: 5;
+    transition: transform 0.12s, background 0.12s;
+  }
+  .hand-cursor::after {                 /* 内圈：两指越靠近越大，显示捏合进度 */
+    content: ""; position: absolute; inset: 3px; border-radius: 50%;
+    background: var(--accent); transform: scale(var(--p, 0)); transition: transform 0.08s;
+  }
+  .hand-cursor.point { border-color: #8fd3ff; }
+  .hand-cursor.pinch { transform: scale(0.7); background: rgba(242,193,78,0.95); }
+  .hand-cursor.over { border-color: var(--accent); box-shadow: 0 0 0 6px rgba(242,193,78,0.35); }
+  #skel { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
+
+  /* ---------- 右侧面板 ---------- */
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  textarea {
+    width: 100%; height: 70px; resize: none;
+    background: #15171b; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; font: inherit; font-size: 14px;
+  }
+  button {
+    background: var(--accent); color: #1a1a1a; border: 0; border-radius: 8px;
+    padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .cam-box { position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 8px; overflow: hidden; }
+  .cam-box video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .cam-box .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; color: var(--muted); padding: 8px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; font-size: 12px; }
+  .stats div { background: #15171b; border-radius: 6px; padding: 6px 8px; }
+  .stats b { display: block; font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stats span { color: var(--muted); }
+
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select {
+    width: 100%; background: #15171b; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px; font: inherit; font-size: 13px;
+  }
+  label.check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #work { display: none; }
+
+  /* ---------- 💡 Light check pop-up: indoor light vs sunlight ---------- */
+  .lp-back {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    background: rgba(8, 10, 14, 0.6); align-items: center; justify-content: center; padding: 20px;
+  }
+  .lp-back.open { display: flex; }
+  .lp {
+    width: min(760px, 100%); max-height: 100%; overflow: auto;
+    background: #1b1e25; border: 1px solid #2f3440; border-radius: 16px; padding: 22px 26px;
+    color: #e8e6e1; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .lp h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .lp .sub { color: #8a8f99; font-size: 13px; margin-bottom: 18px; }
+  .lp h3 { font-size: 13px; color: #8a8f99; font-weight: 500; margin: 18px 0 10px; letter-spacing: .03em; }
+  .lp-row { display: grid; grid-template-columns: 190px 1fr 56px; gap: 12px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .lp-bar { height: 14px; background: #0f1115; border-radius: 7px; overflow: hidden; }
+  .lp-bar > div { height: 100%; border-radius: 7px; transition: width .4s; }
+  .lp-row b { text-align: right; font-variant-numeric: tabular-nums; }
+  .lp-row.now { font-weight: 700; }
+  .lp-sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: center; font-size: 13px; }
+  .lp-sw .dot { width: 86px; height: 86px; border-radius: 50%; margin: 0 auto 8px; border: 2px solid #2f3440; transition: background .4s; }
+  .lp-sw .now .dot { border-color: #f2c14e; width: 100px; height: 100px; }
+  .lp-scale { position: relative; height: 18px; margin: 22px 6px 30px; border-radius: 9px;
+    background: linear-gradient(90deg, #b9d3ff, #eef1f5 45%, #ffe2a6 70%, #ffb45e); }
+  .lp-mark { position: absolute; top: -6px; width: 4px; height: 30px; margin-left: -2px; border-radius: 2px; background: #fff; transition: left .4s; }
+  .lp-mark span { position: absolute; top: 32px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; color: #c9ccd3; }
+  .lp-mark.now { background: #f2c14e; width: 6px; margin-left: -3px; }
+  .lp-mark.now span { top: -22px; color: #f2c14e; font-weight: 700; }
+  .lp-ends { display: flex; justify-content: space-between; font-size: 12px; color: #8a8f99; margin: -22px 6px 0; }
+  .lp-verdict { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: #252a33; font-size: 15px; line-height: 1.5; }
+  .lp-feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lp-feel button { padding: 14px 8px; font-size: 14px; line-height: 1.4; background: #252a33; color: #e8e6e1; border: 2px solid #2f3440; }
+  .lp-feel button.on { border-color: #f2c14e; background: #3a3322; }
+  .lp-ask { border: 2px solid #f2c14e; border-radius: 12px; padding: 4px 14px 14px; margin-top: 18px; }
+  .lp-vs { margin-top: 10px; font-size: 14px; line-height: 1.5; color: #c9ccd3; }
+  .lp-go { display: none; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+  .lp.asking .lp-go { display: flex; }
+  .lp-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  .lp-foot small { color: #8a8f99; flex: 1; min-width: 200px; }
+
+  /* Presentation mode: hide dev tools (Shift+S opens settings) */
+  body.presentation #openDrawer { display: none; }
+  body.presentation .dev-only { display: none; }
+</style>
+</head>
+<body class="presentation">
+<div class="app">
+  <header>
+    <h1>Look Outside, Make a Wish <small>창밖을 보며, 소원을 빌어요 · 看向窗外，许个愿</small></h1>
+    <div class="head-right">
+      <div class="clock" id="clock">KST --:--</div>
+      <button class="icon-btn" id="openDrawer">⚙️ Settings / 设置</button>
+    </div>
+  </header>
+
+    <!-- ========== 场景 ========== -->
+    <div class="scene" id="scene">
+      <svg viewBox="0 0 2000 1126" preserveAspectRatio="xMidYMid slice" id="svg">
+        <defs>
+          <radialGradient id="sunGlow">
+            <stop offset="0%" stop-color="#fff3cf" stop-opacity="0.85"/>
+            <stop offset="100%" stop-color="#fff3cf" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <!-- 你画的窗景插画 -->
+        <image id="bgImg" href="window_bg.webp" width="2000" height="1126" preserveAspectRatio="xMidYMid slice"/>
+
+        <!-- 阳光光晕（插画右边本来就有太阳的位置），云多时会变淡 -->
+        <circle class="sun" id="sun" cx="1420" cy="330" r="280" fill="url(#sunGlow)" opacity="0.5" style="mix-blend-mode:screen" pointer-events="none"/>
+        <circle class="sun" id="moon" cx="1330" cy="150" r="36" fill="#f4efd9" opacity="0" pointer-events="none"/>
+
+        <!-- 时间段色调：早晨偏粉、傍晚偏橙、夜晚变暗 -->
+        <rect class="night-veil" id="phaseTint" width="2000" height="1126" fill="#fff" opacity="0" pointer-events="none" style="mix-blend-mode:multiply"/>
+        <!-- 阴天：整体蒙一层灰 -->
+        <rect class="cloud" id="greyVeil" width="2000" height="1126" fill="#a7aeb6" opacity="0" pointer-events="none" style="mix-blend-mode:multiply"/>
+
+        <!-- 松树树冠的「可挂卡片区域」（透明，按插画里树冠的位置标出） -->
+        <g id="fairyLights" pointer-events="none"></g>
+        <g class="canopy" id="canopyHits" fill="transparent">
+          <!-- 左窗：左边的松树 -->
+          <ellipse cx="160" cy="615" rx="150" ry="55"/>
+          <ellipse cx="330" cy="560" rx="160" ry="50"/>
+          <ellipse cx="520" cy="590" rx="100" ry="40"/>
+          <!-- 左窗：右边高的松树 -->
+          <ellipse cx="860" cy="345" rx="130" ry="50"/>
+          <ellipse cx="720" cy="440" rx="150" ry="45"/>
+          <ellipse cx="960" cy="420" rx="110" ry="35"/>
+          <ellipse cx="900" cy="590" rx="130" ry="40"/>
+          <ellipse cx="1000" cy="510" rx="80" ry="40"/>
+          <!-- 右窗：大松树 -->
+          <ellipse cx="1740" cy="255" rx="230" ry="75"/>
+          <ellipse cx="1460" cy="445" rx="240" ry="65"/>
+          <ellipse cx="1290" cy="565" rx="130" ry="45"/>
+          <ellipse cx="1880" cy="450" rx="90" ry="45"/>
+        </g>
+      </svg>
+      <canvas id="fx"></canvas>
+      <div class="weather-msg" id="weatherMsg"></div>
+      <div id="cards"></div>
+      <div class="hand-cursor" id="handCursor"></div>
+      <div class="hint">Click or pinch 🤏 on a pine branch to hang your wish / 点击或捏合手指，把愿望挂到松树上</div>
+
+      <!-- 角落的小摄像头（开启后出现） -->
+      <div class="cam-float" id="camFloat">
+        <div class="cam-box">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="skel"></canvas>
+          <div class="ph" id="camPh">Camera off / 摄像头未开启</div>
+        </div>
+        <div class="cam-badge" id="camBadge">--</div>
+      </div>
+    </div>
+
+    <!-- ========== 许愿栏（在许愿树下面） ========== -->
+    <div class="wishbar">
+      <input type="text" id="nickText" class="nick" maxlength="12" placeholder="Nickname / 昵称">
+      <input type="text" id="wishText" maxlength="60" placeholder="Write your wish, press Enter / 写下愿望，按回车">
+      <button id="writeBtn">Hang / 挂上</button>
+      <label class="pill"><input type="checkbox" id="gesture"> ✋ Gesture / 手势</label>
+      <button class="secondary" id="lightBtn">💡 Light / 光线</button>
+      <div class="status" id="handStatus">Hand / 手：--</div>
+    </div>
+</div>
+
+<!-- ========== 💡 光线对比弹窗：室内光 vs 阳光 ========== -->
+<div class="lp-back" id="lightPop">
+  <div class="lp">
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
+      <div>
+        <h2>💡 Your light now / 你现在的光</h2>
+        <div class="sub">Indoor light vs sunlight — strength and colour / 室内光和阳光：强度与颜色对比</div>
+      </div>
+      <button class="icon-btn" id="lpClose">✕</button>
+    </div>
+
+    <h3>BRIGHTNESS / 亮度</h3>
+    <div class="lp-row"><span>💡 Indoor light / 室内光</span><div class="lp-bar"><div id="lpBi" style="background:#f0a95a"></div></div><b id="lpBiV">--</b></div>
+    <div class="lp-row now"><span>🙂 You now / 你现在</span><div class="lp-bar"><div id="lpBn" style="background:#f2c14e"></div></div><b id="lpBnV">--</b></div>
+    <div class="lp-row"><span>☀️ Sunlight / 阳光</span><div class="lp-bar"><div id="lpBs" style="background:#fff0c4"></div></div><b id="lpBsV">--</b></div>
+
+    <h3>COLOUR / 光的颜色</h3>
+    <div class="lp-sw">
+      <div><div class="dot" id="lpCi"></div>💡 Indoor light<br>室内光</div>
+      <div class="now"><div class="dot" id="lpCn"></div><b>🙂 You now<br>你现在</b></div>
+      <div><div class="dot" id="lpCs"></div>☀️ Sunlight<br>阳光</div>
+    </div>
+    <div class="lp-scale">
+      <div class="lp-mark" id="lpMi"><span>💡</span></div>
+      <div class="lp-mark" id="lpMs"><span>☀️</span></div>
+      <div class="lp-mark now" id="lpMn"><span>you / 你</span></div>
+    </div>
+    <div class="lp-ends"><span>❄️ Cool, bluish white / 冷白偏蓝</span><span>Warm, golden / 暖黄 🔥</span></div>
+
+    <div class="lp-verdict" id="lpVerdict">--</div>
+
+    <div class="lp-ask">
+      <h3 style="margin-top:12px">🙂 HOW DOES IT FEEL TO YOU? / 你自己感觉呢？</h3>
+      <div class="lp-feel" id="lpFeel">
+        <button data-feel="0">☁️ No sun<br>没有阳光</button>
+        <button data-feel="0.5">🌤 A little sun<br>有一点阳光</button>
+        <button data-feel="1">☀️ Strong sun<br>阳光很强</button>
+      </div>
+      <div class="lp-vs" id="lpVs">The AI looks, you feel — your wish's light is decided by both of you.<br>AI 负责看，你负责感觉，愿望的光由你们一起决定。</div>
+      <div class="lp-go">
+        <button class="secondary" id="lpSkip">Skip — AI only / 跳过，只用 AI</button>
+        <button id="lpGo">Hang my wish → / 挂上愿望 →</button>
+      </div>
+    </div>
+
+    <div class="lp-foot">
+      <button class="secondary" id="lpSaveIn">📌 Save as indoor light / 存为室内光</button>
+      <button class="secondary" id="lpSaveSun">📌 Save as sunlight / 存为阳光</button>
+      <small id="lpNote">--</small>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 设置抽屉：调试和校准 ========== -->
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <span>⚙️ Settings / 设置</span>
+    <button class="icon-btn" id="closeDrawer">✕</button>
+  </div>
+
+      <div class="panel">
+        <div class="label">🤖 AI light model (Teachable Machine) / AI 光线模型</div>
+        <input type="text" id="tmUrl" placeholder="https://teachablemachine.withgoogle.com/models/…/"
+          style="width:100%;height:36px;background:#15171b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:12px">
+        <div class="row">
+          <button id="tmLoad">Load model / 加载模型</button>
+          <button class="secondary" id="tmOff">Turn off / 关闭</button>
+        </div>
+        <div class="label" style="margin:10px 0 4px">Or choose the 3 downloaded files / 或选择下载的 3 个文件<br>(model.json · weights.bin · metadata.json)</div>
+        <input type="file" id="tmFiles" multiple accept=".json,.bin" style="font-size:12px;color:var(--muted)">
+        <div class="label" id="tmStatus" style="margin:8px 0 4px">Not loaded / 未加载</div>
+        <div class="stats" id="tmBars" style="grid-template-columns:1fr"></div>
+      </div>
+
+      <div class="panel">
+        <div class="label">💡 Window light sensor (Arduino) / 窗边光线传感器</div>
+        <div class="row" style="margin-top:0">
+          <button id="sensorBtn">Connect sensor / 连接传感器</button>
+          <button class="secondary" id="sensorOff">Disconnect / 断开</button>
+        </div>
+        <div class="stats">
+          <div><span>Window light / 窗外光线</span><b id="sLux">--</b></div>
+          <div><span>Sensor level / 传感器强度</span><b id="sLuxPct">--</b></div>
+        </div>
+        <div class="label" id="sensorStatus" style="margin:8px 0 0">Not connected — using AI only / 未连接，只用 AI</div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Light from the window / 窗外光线 → Card glow / 卡片亮度</div>
+        <div class="row" style="margin-top:0">
+          <button id="camBtn">Start Camera / 开启摄像头</button>
+        </div>
+        <label class="check"><input type="checkbox" id="manual"> ☀️ Simulated sunlight (demo) / 模拟阳光（演示用）：slider = sunlight / 滑块 = 阳光强度</label>
+        <input type="range" id="slider" min="0" max="100" value="40" disabled>
+        <div class="dev-only">
+        <div class="stats">
+          <div><span>Brightness / 亮度</span><b id="sBright">--</b></div>
+          <div><span>Light Level / 光照等级</span><b id="sLevel">--</b></div>
+          <div><span>RGB</span><b id="sRgb">--</b></div>
+          <div><span>Card Glow / 卡片发光</span><b id="sGlow">--</b></div>
+          <div><span>Light Source / 光源</span><b id="sSource">--</b></div>
+          <div><span>Confidence / 置信度</span><b id="sConf">--</b></div>
+        </div>
+        <div class="label" style="margin:10px 0 4px">Calibrate on site (3 s each) / 现场校准（每次 3 秒）</div>
+        <div class="row" style="margin-top:0">
+          <button class="secondary" id="calNat">☀️ Record Natural / 记录自然光</button>
+          <button class="secondary" id="calInd">💡 Record Indoor / 记录室内光</button>
+          <button class="secondary" id="calReset">Reset / 重置</button>
+        </div>
+        <div class="label" id="calStatus" style="margin:6px 0 0">Not calibrated, using estimate / 未校准，使用估计</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Pinch sensitivity / 捏合灵敏度（1 = strict 严格 · 5 = easy 容易）</div>
+        <input type="range" id="pinchSens" min="1" max="5" step="1" value="3">
+      </div>
+
+      <div class="panel">
+        <div class="label">Weather (Seoul, live) / 天气（首尔，实时）</div>
+        <select id="weatherMode">
+          <option value="auto">Auto · live weather / 自动 · 实时天气</option>
+          <option value="clear">Clear / 晴</option>
+          <option value="cloudy">Cloudy / 多云</option>
+          <option value="overcast">Overcast / 阴</option>
+          <option value="rain">Rain / 雨</option>
+          <option value="snow">Snow / 雪</option>
+        </select>
+        <div class="label" id="weatherInfo" style="margin:6px 0 0">--</div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Time of day (KST) / 时间段（韩国时间）</div>
+        <select id="timeMode">
+          <option value="auto">Auto · current KST / 自动 · 当前韩国时间</option>
+          <option value="dawn">Morning / 早晨</option>
+          <option value="day">Day / 白天</option>
+          <option value="sunset">Sunset / 傍晚</option>
+          <option value="night">Night / 夜晚</option>
+        </select>
+        <select id="xmasStyle" style="margin-top:8px">
+          <option value="lantern">🏮 Lantern cards + string lights / 发光纸卡 + 小灯串</option>
+          <option value="bulb">💡 Light bulbs / 小灯泡</option>
+          <option value="star">⭐ Stars / 星星</option>
+        </select>
+        <label class="check"><input type="checkbox" id="xmasPreview"> 🎄 Christmas preview / 圣诞预览（auto on Dec 25 night / 12 月 25 日晚上自动开启）</label>
+      </div>
+
+      <div class="panel">
+        <div class="label">Wishes / 愿望 <span id="wishCount"></span>（hover = highlight on tree / 鼠标移上去，树上对应的卡会高亮）</div>
+        <div id="wishList" class="wish-list"></div>
+        <button id="clearBtn" class="secondary" style="margin-top:10px">Clear all wishes / 清空所有愿望</button>
+      </div>
+</aside>
+
+<canvas id="work" width="80" height="60"></canvas>
+
+<script>
+/* =====================================================
+   0. 基本元素
+   ===================================================== */
+const scene   = document.getElementById('scene');
+const svg     = document.getElementById('svg');
+const cardsEl = document.getElementById('cards');
+const root    = document.documentElement;
+
+/* =====================================================
+   1. 光照检测 → 卡片发光
+   -----------------------------------------------------
+   这里采用「窗外越暗，卡片越亮」：像灯笼一样，
+   天色暗下来时愿望卡会更明显。
+   如果想反过来（越亮越亮），把 INVERT 改成 false。
+   ===================================================== */
+const INVERT = true;
+
+// 光照等级（阈值可根据现场测试数据调整）
+const LEVELS = [
+  { max: 15,  en: 'Very Dark',   zh: '很暗' },
+  { max: 35,  en: 'Dim',         zh: '偏暗' },
+  { max: 60,  en: 'Normal',      zh: '适中' },
+  { max: 80,  en: 'Bright',      zh: '明亮' },
+  { max: 101, en: 'Very Bright', zh: '很亮' },
+];
+// 每个等级对应的卡片发光强度（0~1）
+const GLOW_BY_LEVEL = INVERT ? [1.0, 0.8, 0.55, 0.35, 0.2] : [0.2, 0.35, 0.55, 0.8, 1.0];
+
+function levelIndex(pct) { return LEVELS.findIndex(l => pct < l.max); }
+
+let glowNow = 0.1;    // 当前显示的发光值（平滑过渡）
+function applyLight(pct, rgb) {
+  const i = levelIndex(pct);
+  // 加载了 AI 模型时，由模型决定卡片发光；否则按亮度等级
+  // 概念：只有阳光照到你，愿望才会发光
+  //  · 手动测试：滑块 = 阳光强度（0~100）
+  //  · AI 模型：Sunlight 的概率
+  //  · 都没有：卡片保持暗
+  const target = manual.checked ? pct / 100
+               : (ai.model && ai.glow !== null) ? ai.glow
+               : 0.1;
+  glowNow += (target - glowNow) * 0.08;
+  // Human + AI: if the participant told us how the light feels, it counts half
+  // 人 + AI：参与者选了自己的感觉时，感觉占一半，AI（或滑块）占一半
+  glowShown = human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel);
+  root.style.setProperty('--glow', glowShown.toFixed(3));
+
+  document.getElementById('sBright').textContent = pct.toFixed(1) + '%';
+  document.getElementById('sLevel').textContent  = LEVELS[i].en + ' / ' + LEVELS[i].zh;
+  document.getElementById('sRgb').textContent    = rgb ? rgb.map(Math.round).join(' · ') : '—';
+  document.getElementById('sGlow').textContent   = Math.round(glowNow * 100) + '%';
+}
+
+// --- 摄像头 ---
+const video = document.getElementById('video');
+const work  = document.getElementById('work');
+const wctx  = work.getContext('2d', { willReadFrequently: true });
+let camOn = false, smooth = null;
+
+async function startCamera() {
+  if (camOn) return true;
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+      audio: false,
+    });
+    document.getElementById('camPh').style.display = 'none';
+    document.getElementById('camFloat').classList.add('on');
+    camOn = true;
+    return true;
+  } catch (e) {
+    document.getElementById('camPh').innerHTML =
+      'Cannot open camera / 无法打开摄像头<br>' + e.name;
+    return false;
+  }
+}
+document.getElementById('camBtn').onclick = startCamera;
+
+const manual = document.getElementById('manual');
+const slider = document.getElementById('slider');
+manual.onchange = () => { slider.disabled = !manual.checked; };
+
+var glowShown = 0.1;
+const human = { feel: null, asked: false };   // feel: 0 / 0.5 / 1 = no / a little / strong sun
+function lightLoop() {
+  if (manual.checked) {
+    applyLight(+slider.value, null);
+    document.getElementById('sSource').textContent = '--';
+    document.getElementById('sConf').textContent = '--';
+  } else if (camOn && video.readyState >= 2) {
+    wctx.drawImage(video, 0, 0, work.width, work.height);
+    const d = wctx.getImageData(0, 0, work.width, work.height).data;
+    let r = 0, g = 0, b = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; }
+    r /= n; g /= n; b /= n;
+    const pct = (0.299 * r + 0.587 * g + 0.114 * b) / 255 * 100;
+    smooth = smooth === null ? pct : smooth * 0.9 + pct * 0.1;
+    applyLight(smooth, [r, g, b]);
+    sourceStep(d, r, g, b, pct);
+  }
+  if (gestureOn) handStep();
+  requestAnimationFrame(lightLoop);
+}
+requestAnimationFrame(lightLoop);
+
+/* =====================================================
+   1b. 光源识别：自然光 ☀️ / 室内光 💡
+   -----------------------------------------------------
+   每帧提取 4 个特征：
+     [亮度, 红色占比, 蓝色占比, 明暗对比度]
+   · 自然光（窗外日光）通常偏蓝、对比度高（窗户亮、室内暗）
+   · 室内灯光通常偏暖（红多蓝少）、画面均匀
+   未校准时用简单规则「估计」；
+   在现场分别录 3 秒自然光、3 秒室内光后，
+   改为「最近中心」分类（和哪一组样本更像就判为哪一类）。
+   注意：摄像头的自动白平衡会削弱颜色差异，所以现场校准很重要。
+   ===================================================== */
+const SOURCES = {
+  natural: { en: 'Natural', zh: '自然光', icon: '☀️', hue: 48 },
+  indoor:  { en: 'Indoor',  zh: '室内光', icon: '💡', hue: 32 },
+};
+const WEIGHTS = [1, 10, 10, 3];          // 颜色占比的差异很小，所以权重放大
+let feat = null;                          // 平滑后的特征
+let cal = { natural: null, indoor: null };
+try { cal = JSON.parse(localStorage.getItem('lightCal')) || cal; } catch (e) {}
+let rec = null;                           // 正在录制的校准 { cls, until, sum, n }
+let hueNow = 45;
+
+function features(d, r, g, b, pct) {
+  // 亮度标准差 = 明暗对比度
+  let s = 0, s2 = 0; const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    s += l; s2 += l * l;
+  }
+  const sd = Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)) / 255;
+  const sum = r + g + b || 1;
+  return [pct / 100, r / sum, b / sum, sd];
+}
+function distance(a, b) {
+  return Math.sqrt(a.reduce((acc, v, i) => acc + (WEIGHTS[i] * (v - b[i])) ** 2, 0));
+}
+function classify(f) {
+  if (cal.natural && cal.indoor) {
+    const dn = distance(f, cal.natural), di = distance(f, cal.indoor);
+    const cls = dn <= di ? 'natural' : 'indoor';
+    const conf = Math.max(dn, di) / (dn + di || 1);       // 0.5 ~ 1
+    return { cls, conf, calibrated: true };
+  }
+  // 未校准的估计：暖色偏差 = 红占比 − 蓝占比
+  const warm = f[1] - f[2];
+  const cls = warm < 0.04 ? 'natural' : 'indoor';
+  const conf = Math.min(0.95, 0.5 + Math.abs(warm - 0.04) * 6);
+  return { cls, conf, calibrated: false };
+}
+
+function sourceStep(d, r, g, b, pct) {
+  const f = features(d, r, g, b, pct);
+  feat = feat ? feat.map((v, i) => v * 0.9 + f[i] * 0.1) : f;
+
+  // 校准录制中
+  if (rec) {
+    rec.sum = rec.sum.map((v, i) => v + f[i]); rec.n++;
+    const left = Math.max(0, (rec.until - performance.now()) / 1000);
+    setCal('Recording ' + SOURCES[rec.cls].en + ' / 正在记录' + SOURCES[rec.cls].zh + '… ' + left.toFixed(1) + 's');
+    if (left <= 0) {
+      cal[rec.cls] = rec.sum.map(v => v / rec.n);
+      try { localStorage.setItem('lightCal', JSON.stringify(cal)); } catch (e) {}
+      rec = null;
+      showCalStatus();
+    }
+  }
+
+  const { cls, conf, calibrated } = classify(feat);
+  const s = SOURCES[cls];
+  document.getElementById('sSource').textContent = s.icon + ' ' + s.en + ' / ' + s.zh + (calibrated ? '' : ' *');
+  document.getElementById('sConf').textContent = Math.round(conf * 100) + '%';
+  if (ai.model) return;                     // AI 模型开着时，色调交给模型
+  hueNow += (s.hue - hueNow) * 0.05;
+  root.style.setProperty('--hue', hueNow.toFixed(1));
+}
+
+function setCal(t) { document.getElementById('calStatus').textContent = t; }
+function showCalStatus() {
+  const n = cal.natural ? '☀️ ✓' : '☀️ —', i = cal.indoor ? '💡 ✓' : '💡 —';
+  setCal(cal.natural && cal.indoor
+    ? 'Calibrated / 已校准  ' + n + '  ' + i
+    : 'Not fully calibrated, * = estimate / 未完成校准，* = 估计  ' + n + '  ' + i);
+}
+async function startRec(cls) {
+  if (manual.checked) { setCal('Turn off manual test first / 请先关闭手动测试'); return; }
+  if (!(await startCamera())) return;
+  rec = { cls, until: performance.now() + 3000, sum: [0, 0, 0, 0], n: 0 };
+}
+document.getElementById('calNat').onclick = () => startRec('natural');
+
+/* ---------- 💡 Light check pop-up ----------
+   Compares the camera's light now with two references:
+     warm indoor lamp (orange, weaker) and sunlight (whiter, much stronger).
+   References come from on-site recordings (📌 buttons); until then, sample values are used. */
+const LP_DEFAULT = {                    // [brightness 0~1, red share, blue share, contrast]
+  indoor:  [0.42, 0.40, 0.24, 0.2],     // warm indoor lamp (~3000 K): orange-yellow and weaker
+  natural: [0.74, 0.365, 0.285, 0.25],  // sunlight (~5000 K): whiter, much stronger
+};
+const lightPop = document.getElementById('lightPop');
+function lpRef(k) { return cal[k] || LP_DEFAULT[k]; }
+function lpColor(f) {                   // colour from the red/blue share, shown at a fixed lightness
+  const r = f[1], b = f[2], g = Math.max(0, 1 - r - b);
+  const m = Math.max(r, g, b) || 1;
+  return 'rgb(' + [r, g, b].map(v => Math.round(v / m * 240)).join(',') + ')';
+}
+function lpWarm(f) {                    // 0 = cool/blue … 1 = warm/golden
+  return Math.min(1, Math.max(0, ((f[1] - f[2]) + 0.12) / 0.3));
+}
+function lpSet(id, pct) {
+  document.getElementById(id).style.width = Math.round(pct) + '%';
+  document.getElementById(id + 'V').textContent = Math.round(pct) + '%';
+}
+function lpUpdate() {
+  if (!lightPop.classList.contains('open')) return;
+  const fi = lpRef('indoor'), fs = lpRef('natural');
+  lpSet('lpBi', fi[0] * 100); lpSet('lpBs', fs[0] * 100);
+  document.getElementById('lpCi').style.background = lpColor(fi);
+  document.getElementById('lpCs').style.background = lpColor(fs);
+  document.getElementById('lpMi').style.left = (lpWarm(fi) * 100) + '%';
+  document.getElementById('lpMs').style.left = (lpWarm(fs) * 100) + '%';
+  const v = document.getElementById('lpVerdict');
+  if (!feat) {
+    lpSet('lpBn', 0);
+    v.textContent = 'Starting the camera… / 正在打开摄像头…';
+    return;
+  }
+  lpSet('lpBn', feat[0] * 100);
+  document.getElementById('lpCn').style.background = lpColor(feat);
+  document.getElementById('lpMn').style.left = (lpWarm(feat) * 100) + '%';
+  // which reference is closer? (AI decides if it is running)
+  let sunny, how;
+  if (ai.model && ai.glow !== null) {
+    const p = (ai.glow - 0.05) / 0.95;
+    sunny = p >= 0.5; how = '🤖 AI: ' + Math.round(p * 100) + '% sunlight / 阳光';
+  } else {
+    const dI = distance(feat, fi), dS = distance(feat, fs);
+    sunny = dS < dI; how = '📷 camera colour & brightness / 摄像头的颜色和亮度';
+  }
+  v.innerHTML = sunny
+    ? '☀️ <b>Your light is closer to sunlight</b> — your wish will glow.<br>☀️ <b>你的光更接近阳光</b>，愿望会发光。<br><small style="color:#8a8f99">' + how + '</small>'
+    : '💡 <b>Your light is closer to indoor light</b> — your wish waits for the sun.<br>💡 <b>你的光更接近室内光</b>，愿望在等待阳光。<br><small style="color:#8a8f99">' + how + '</small>';
+}
+function lpNote() {
+  const s = k => cal[k] ? '✓ recorded here / 现场记录' : 'sample value / 示例值';
+  document.getElementById('lpNote').textContent = '💡 ' + s('indoor') + ' · ☀️ ' + s('natural');
+}
+async function openLightPop(asking) {
+  lightPop.querySelector('.lp').classList.toggle('asking', !!asking);
+  lightPop.classList.add('open'); lpNote(); lpUpdate(); lpFeelUI();
+  await startCamera();
+}
+function closeLightPop() {
+  const wasAsking = lightPop.querySelector('.lp').classList.contains('asking');
+  lightPop.classList.remove('open');
+  lightPop.querySelector('.lp').classList.remove('asking');
+  if (wasAsking && !pending) human.asked = false;     // closed without hanging → ask again next time
+}
+const FEEL_TXT = { 0: '☁️ no sun / 没有阳光', 0.5: '🌤 a little sun / 有一点阳光', 1: '☀️ strong sun / 阳光很强' };
+function lpFeelUI() {
+  document.querySelectorAll('#lpFeel button').forEach(b =>
+    b.classList.toggle('on', human.feel !== null && +b.dataset.feel === human.feel));
+  const vs = document.getElementById('lpVs');
+  if (human.feel === null) {
+    vs.innerHTML = 'The AI looks, you feel — your wish\'s light is decided by both of you.<br>AI 负责看，你负责感觉，愿望的光由你们一起决定。';
+    return;
+  }
+  const aiP = Math.max(0, Math.min(1, (glowNow - 0.05) / 0.95));
+  const diff = Math.abs(aiP - human.feel);
+  vs.innerHTML = '🤖 AI: ' + Math.round(aiP * 100) + '% sun / 阳光 &nbsp;·&nbsp; 🙂 You / 你：' + FEEL_TXT[human.feel] + '<br>'
+    + (diff >= 0.5
+      ? '🤔 <b>AI and you disagree</b> — your feeling counts too. / <b>AI 和你的感觉不一样</b>，你的感觉也算数。'
+      : '🤝 AI and you mostly agree. / AI 和你的感觉差不多。');
+}
+document.querySelectorAll('#lpFeel button').forEach(b => b.onclick = () => {
+  human.feel = +b.dataset.feel; lpFeelUI();
+});
+document.getElementById('lpGo').onclick = () => { closeLightPop(); human.asked = true; startPlacing(); };
+document.getElementById('lpSkip').onclick = () => { human.feel = null; closeLightPop(); human.asked = true; startPlacing(); };
+setInterval(() => { if (lightPop.classList.contains('open') && human.feel !== null) lpFeelUI(); }, 1000);
+document.getElementById('lightBtn').onclick = () => openLightPop(false);
+document.getElementById('lpClose').onclick = closeLightPop;
+lightPop.onclick = e => { if (e.target === lightPop) closeLightPop(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeLightPop();
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && !['range', 'checkbox'].includes(document.activeElement.type);
+  if (!typing && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyL') lightPop.classList.contains('open') ? closeLightPop() : openLightPop(false);
+});
+setInterval(lpUpdate, 250);
+document.getElementById('lpSaveIn').onclick  = () => { startRec('indoor');  lpNoteAfterRec('indoor'); };
+document.getElementById('lpSaveSun').onclick = () => { startRec('natural'); lpNoteAfterRec('natural'); };
+function lpNoteAfterRec(k) {
+  document.getElementById('lpNote').textContent = 'Recording 3 s… keep still / 记录 3 秒，请保持不动…';
+  setTimeout(lpNote, 3300);
+}
+document.getElementById('calInd').onclick = () => startRec('indoor');
+document.getElementById('calReset').onclick = () => {
+  cal = { natural: null, indoor: null };
+  try { localStorage.removeItem('lightCal'); } catch (e) {}
+  showCalStatus();
+};
+showCalStatus();
+
+/* =====================================================
+   1c. AI 光线模型（Teachable Machine）
+   -----------------------------------------------------
+   摄像头对着参与者，模型判断「脸上有没有阳光」。
+   类别名里含 "sun" 的当作阳光（如 Sunlight），
+   含 "nobody / empty" 的当作没有人，其余当作室内光（如 Indoor）。
+   阳光越确定，卡片越亮、越暖：只有阳光照到你时，愿望才会发光。
+   ===================================================== */
+const TFJS_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js';
+const TM_URL   = 'https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js';
+const ai = { model: null, labels: [], glow: null, label: '', busy: false, timer: null };
+const tmUrl = document.getElementById('tmUrl');
+const tmStatus = document.getElementById('tmStatus');
+// 你的模型（Indoor / Sunlight）。换模型时改这里，或在设置里粘贴新链接。
+const DEFAULT_MODEL = 'https://teachablemachine.withgoogle.com/models/cTFhNRacm/';
+tmUrl.value = DEFAULT_MODEL;
+try { tmUrl.value = localStorage.getItem('tmUrl') || DEFAULT_MODEL; } catch (e) {}
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error('load ' + src));
+    document.head.appendChild(s);
+  });
+}
+function kindOf(label) {
+  const l = label.toLowerCase();
+  if (l.includes('sun') || l.includes('햇') || l.includes('阳')) return 'sun';
+  if (l.includes('nobody') || l.includes('empty') || l.includes('없') || l.includes('没')) return 'nobody';
+  return 'indoor';
+}
+
+document.getElementById('tmLoad').onclick = async () => {
+  let url = tmUrl.value.trim();
+  if (!url) { tmStatus.textContent = 'Paste the model link first / 请先粘贴模型链接'; return; }
+  if (!url.endsWith('/')) url += '/';
+  try { localStorage.setItem('tmUrl', url); } catch (e) {}
+  tmStatus.textContent = 'Loading… / 加载中…';
+  try {
+    await loadScript(TFJS_URL);
+    await loadScript(TM_URL);
+    // Load straight from Google Storage with a cache-buster, so an updated model shows up right away
+    const m = url.match(/teachablemachine\.withgoogle\.com\/models\/([^/]+)\//);
+    const base = m ? 'https://storage.googleapis.com/tm-model/' + m[1] + '/' : url;
+    const q = '?t=' + Date.now();
+    ai.model  = await tmImage.load(base + 'model.json' + q, base + 'metadata.json' + q);
+    ai.labels = ai.model.getClassLabels();
+    if (!(await startCamera())) throw new Error('camera');
+    tmStatus.textContent = 'Running / 运行中：' + ai.labels.join(' · ');
+    clearInterval(ai.timer);
+    ai.timer = setInterval(aiPredict, 300);      // 每 0.3 秒判断一次
+  } catch (err) {
+    console.error(err);
+    ai.model = null;
+    tmStatus.textContent = err.message === 'camera'
+      ? 'Camera blocked / 摄像头未允许：allow camera in the address bar / 请在地址栏允许摄像头'
+      : 'Failed / 加载失败：check the link & internet / 检查链接和网络';
+  }
+};
+// 备用：从下载的模型文件加载（上传链接不能用时）
+document.getElementById('tmFiles').onchange = async e => {
+  const files = [...e.target.files];
+  const pick = n => files.find(f => f.name.toLowerCase().includes(n));
+  const m = pick('model.json'), w = pick('.bin'), meta = pick('metadata');
+  if (!m || !w || !meta) { tmStatus.textContent = 'Need all 3 files / 需要同时选 3 个文件'; return; }
+  tmStatus.textContent = 'Loading… / 加载中…';
+  try {
+    await loadScript(TFJS_URL);
+    await loadScript(TM_URL);
+    ai.model  = await tmImage.loadFromFiles(m, w, meta);
+    ai.labels = ai.model.getClassLabels();
+    if (!(await startCamera())) throw new Error('camera');
+    tmStatus.textContent = 'Running / 运行中：' + ai.labels.join(' · ');
+    clearInterval(ai.timer);
+    ai.timer = setInterval(aiPredict, 300);
+  } catch (err) {
+    console.error(err);
+    ai.model = null;
+    tmStatus.textContent = 'Failed / 加载失败：check files & internet / 检查文件和网络';
+  }
+};
+
+// 打开页面时自动加载模型（会请求摄像头权限）
+window.addEventListener('load', () => document.getElementById('tmLoad').click());
+
+document.getElementById('tmOff').onclick = () => {
+  clearInterval(ai.timer); ai.model = null; ai.glow = null; ai.label = '';
+  document.getElementById('tmBars').innerHTML = '';
+  tmStatus.textContent = 'Off / 已关闭';
+};
+
+async function aiPredict() {
+  if (!ai.model || ai.busy || !camOn || video.readyState < 2) return;
+  ai.busy = true;
+  try {
+    // Teachable Machine 网页摄像头默认是镜像的，所以这里也用镜像（第二个参数 true）
+    const preds = await ai.model.predict(video, true);
+    preds.sort((a, b) => b.probability - a.probability);
+    const top = preds[0];
+    const pSun = preds.filter(p => kindOf(p.className) === 'sun').reduce((s, p) => s + p.probability, 0);
+    const nobody = kindOf(top.className) === 'nobody';
+
+    ai.label = top.className + ' ' + Math.round(top.probability * 100) + '%';
+    // 没有人：保持当前亮度不变；有人：阳光概率 → 卡片发光 0.2 ~ 1
+    if (!nobody) {
+      // Card glow = AI (is the sun on your face?) × sensor (how strong is the sun outside?)
+      // 卡片亮度 = AI 判断的阳光概率 × 传感器测到的窗外阳光强度（没接传感器时只用 AI）
+      const strength = sensor.level === null ? 1 : sensor.level;
+      ai.glow = 0.05 + 0.95 * pSun * strength;
+      root.style.setProperty('--hue', (45 - 10 * pSun).toFixed(1));   // 阳光越强越暖
+    }
+    document.getElementById('tmBars').innerHTML = preds.map(p =>
+      '<div><span>' + p.className + '</span><b>' + Math.round(p.probability * 100) + '%</b></div>').join('');
+  } catch (e) { console.error(e); }
+  ai.busy = false;
+}
+
+/* =====================================================
+   1c-2. Arduino 窗边光线传感器（Web Serial，只在 Chrome / Edge 可用）
+   -----------------------------------------------------
+   Arduino 每 0.5 秒发一行：
+     LUX:12345.6  ← BH1750 / GY-302（真实 lux）
+     RAW:734      ← CdS 光敏电阻模块（0~1023 相对亮度）
+   换算成 0~1 的「阳光强度」：
+     ≤ 500 lux（室内灯）→ 0     ≥ 30000 lux（直射阳光）→ 1，中间按对数变化
+   ===================================================== */
+const sensor = { port: null, reader: null, level: null, lux: null, last: 0 };
+const LUX_LOW = 500, LUX_HIGH = 30000;
+const sensorStatus = document.getElementById('sensorStatus');
+
+function luxToLevel(lux) {
+  const t = (Math.log10(Math.max(lux, 1)) - Math.log10(LUX_LOW)) / (Math.log10(LUX_HIGH) - Math.log10(LUX_LOW));
+  return Math.min(1, Math.max(0, t));
+}
+function handleSensorLine(line) {
+  line = line.trim();
+  let lvl = null;
+  if (line.startsWith('LUX:')) {
+    const lux = parseFloat(line.slice(4));
+    if (isNaN(lux)) return;
+    sensor.lux = lux; lvl = luxToLevel(lux);
+    document.getElementById('sLux').textContent = Math.round(lux).toLocaleString() + ' lux';
+  } else if (line.startsWith('RAW:')) {
+    const raw = parseInt(line.slice(4), 10);
+    if (isNaN(raw)) return;
+    lvl = Math.min(1, Math.max(0, (raw - 300) / (950 - 300)));   // rough range for CdS modules
+    document.getElementById('sLux').textContent = raw + ' / 1023';
+  } else if (line.startsWith('ERR:')) {
+    sensorStatus.textContent = '⚠️ ' + line.slice(4);
+    return;
+  } else return;
+  // smooth a little so clouds passing don't make the number jump
+  sensor.level = sensor.level === null ? lvl : sensor.level * 0.7 + lvl * 0.3;
+  sensor.last = Date.now();
+  document.getElementById('sLuxPct').textContent = Math.round(sensor.level * 100) + '%';
+  sensorStatus.textContent = 'Connected / 已连接 · AI × sensor / AI × 传感器';
+}
+
+async function openSensor(port) {
+  try {
+    await port.open({ baudRate: 9600 });
+  } catch (e) {
+    sensorStatus.textContent = 'Cannot open — close the Arduino Serial Monitor / 打不开：请关闭 Arduino 串口监视器';
+    return;
+  }
+  sensor.port = port;
+  sensorStatus.textContent = 'Waiting for data… / 等待数据…';
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(() => {});
+  sensor.reader = decoder.readable.getReader();
+  let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await sensor.reader.read();
+      if (done) break;
+      buf += value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      lines.forEach(handleSensorLine);
+    }
+  } catch (e) { /* unplugged */ }
+  closeSensor('Disconnected / 已断开 — using AI only / 只用 AI');
+}
+async function closeSensor(msg) {
+  try { if (sensor.reader) await sensor.reader.cancel(); } catch (e) {}
+  try { if (sensor.port) await sensor.port.close(); } catch (e) {}
+  sensor.port = null; sensor.reader = null; sensor.level = null;
+  document.getElementById('sLux').textContent = '--';
+  document.getElementById('sLuxPct').textContent = '--';
+  sensorStatus.textContent = msg || 'Not connected — using AI only / 未连接，只用 AI';
+}
+
+document.getElementById('sensorBtn').onclick = async () => {
+  if (!('serial' in navigator)) {
+    sensorStatus.textContent = 'Please use Chrome / 请用 Chrome 打开（这个浏览器不支持）';
+    return;
+  }
+  if (sensor.port) return;
+  try {
+    const port = await navigator.serial.requestPort();   // Chrome shows a list → choose the Arduino
+    openSensor(port);
+  } catch (e) { /* user cancelled */ }
+};
+document.getElementById('sensorOff').onclick = () => closeSensor();
+
+// Presentation: reconnect automatically to an Arduino this browser was already allowed to use
+if ('serial' in navigator) {
+  navigator.serial.getPorts().then(ports => { if (ports[0] && !sensor.port) openSensor(ports[0]); });
+  navigator.serial.addEventListener('connect', e => { if (!sensor.port) openSensor(e.target); });
+}
+// If no data arrives for 5 s, ignore the sensor (fall back to AI only)
+setInterval(() => {
+  if (sensor.port && sensor.level !== null && Date.now() - sensor.last > 5000) {
+    sensor.level = null;
+    sensorStatus.textContent = 'No data for 5 s — using AI only / 5 秒没有数据，暂时只用 AI';
+  }
+}, 1000);
+
+/* =====================================================
+   1d. 真实天气（首尔）→ 背景天空 + 提示语
+   -----------------------------------------------------
+   数据来自 Open-Meteo（免费，不需要注册），每 10 分钟更新。
+   天气只改变背景和提示，卡片亮度仍然由 AI 判断「阳光有没有照到你」。
+   ===================================================== */
+const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=37.57&longitude=126.98'
+  + '&current=cloud_cover,weather_code,is_day&daily=sunrise,sunset&forecast_days=1&timezone=Asia%2FSeoul';
+var sunTimes = null;          // { rise, set } in minutes after midnight (KST), from the API
+const WEATHER_TYPES = {
+  clear:    { en: 'Clear',    zh: '晴',   icon: '☀️', cloud: 0.05 },
+  cloudy:   { en: 'Cloudy',   zh: '多云', icon: '⛅', cloud: 0.5 },
+  overcast: { en: 'Overcast', zh: '阴',   icon: '☁️', cloud: 0.9 },
+  fog:      { en: 'Fog',      zh: '雾',   icon: '🌫️', cloud: 0.9 },
+  rain:     { en: 'Rain',     zh: '雨',   icon: '🌧️', cloud: 0.95 },
+  snow:     { en: 'Snow',     zh: '雪',   icon: '🌨️', cloud: 0.9 },
+};
+var weatherLive = null;       // { type, cloud(0~1), isDay } 来自网络
+var weatherNow  = null;       // 当前实际显示的天气（可能被手动覆盖）
+
+// WMO 天气代码 → 类型
+function typeFromCode(code, cloudPct) {
+  if (code >= 71 && code <= 77 || code === 85 || code === 86) return 'snow';
+  if (code >= 51 && code <= 67 || code >= 80 && code <= 82 || code >= 95) return 'rain';
+  if (code === 45 || code === 48) return 'fog';
+  if (cloudPct >= 80 || code === 3) return 'overcast';
+  if (cloudPct >= 35 || code === 2) return 'cloudy';
+  return 'clear';
+}
+
+async function fetchWeather() {
+  try {
+    const r = await fetch(WEATHER_API);
+    const data = await r.json();
+    const c = data.current;
+    const toMin = iso => { const [h, m] = iso.slice(11, 16).split(':'); return +h * 60 + +m; };
+    if (data.daily && data.daily.sunrise) {
+      sunTimes = { rise: toMin(data.daily.sunrise[0]), set: toMin(data.daily.sunset[0]) };
+      currentPhase = null; updateTime();   // re-check day/night with the real sun times
+    }
+    weatherLive = { type: typeFromCode(c.weather_code, c.cloud_cover), cloud: c.cloud_cover / 100, isDay: !!c.is_day };
+    document.getElementById('weatherInfo').textContent =
+      'Live / 实时：' + WEATHER_TYPES[weatherLive.type].en + ' / ' + WEATHER_TYPES[weatherLive.type].zh +
+      ' · cloud ' + c.cloud_cover + '%';
+  } catch (e) {
+    document.getElementById('weatherInfo').textContent = 'Weather unavailable (offline) / 无法获取天气（离线）';
+  }
+  renderWeather();
+}
+
+const weatherMode = document.getElementById('weatherMode');
+weatherMode.onchange = renderWeather;
+
+function renderWeather() {
+  if (typeof currentPhase === 'undefined' || !currentPhase) return;
+  const mode = weatherMode.value;
+  weatherNow = mode === 'auto'
+    ? weatherLive
+    : { type: mode, cloud: WEATHER_TYPES[mode].cloud, isDay: currentPhase !== 'night' };
+  const night = currentPhase === 'night';
+  const cloud = weatherNow ? weatherNow.cloud : 0;
+  const type  = weatherNow ? weatherNow.type : null;
+
+  // 天空：云越多越灰，太阳越弱
+  const p = PHASES[currentPhase];
+  document.getElementById('greyVeil').setAttribute('opacity', (cloud * (night ? 0.12 : 0.38)).toFixed(2));
+  document.getElementById('bgImg').style.filter = (p.filter || '') + ' saturate(' + (1 - cloud * 0.45).toFixed(2) + ')';
+  document.getElementById('sun').setAttribute('opacity', (p.sun * (1 - cloud * 0.9)).toFixed(2));
+  document.getElementById('moon').setAttribute('opacity', (p.moon * (1 - cloud * 0.7)).toFixed(2));
+
+  // 雨 / 雪粒子
+  setParticles(type === 'rain' ? 'rain' : type === 'snow' ? 'snow' : null);
+
+  // 提示语：没有阳光时告诉参与者「愿望在等待阳光」
+  const msg = document.getElementById('weatherMsg');
+  const xmasNow = typeof xmasOn !== 'undefined' && xmasOn;
+  if (!weatherNow && !xmasNow) { msg.classList.remove('show'); return; }
+  const w = WEATHER_TYPES[type] || WEATHER_TYPES.clear;
+  let line;
+  if (xmasNow) {
+    line = 'Merry Christmas from Seoul 🎄 — tonight every wish is a light on the tree<br><small>圣诞快乐！今晚每个愿望都是树上的一盏灯</small>';
+  } else if (night) {
+    line = 'Night in Seoul — wishes are waiting for tomorrow\'s sun 🌙<br><small>首尔的夜晚，愿望在等待明天的阳光</small>';
+  } else if (type === 'clear') {
+    line = 'Seoul · Clear ☀️ — let the sun light up your wish<br><small>首尔 · 晴，让阳光点亮你的愿望</small>';
+  } else {
+    line = 'Seoul · ' + w.en + ' ' + w.icon + ' — wishes are waiting for the sun<br><small>今天首尔' + w.zh + '，愿望在等待阳光</small>';
+  }
+  msg.innerHTML = line;
+  msg.classList.add('show');
+}
+
+// ---------- 雨滴 / 雪花 ----------
+const fxCanvas = document.getElementById('fx');
+const fctx = fxCanvas.getContext('2d');
+let particles = [], fxMode = null, fxRunning = false;
+function setParticles(mode) {
+  if (mode === fxMode) return;
+  fxMode = mode;
+  particles = [];
+  if (!mode) { fctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height); return; }
+  const n = mode === 'rain' ? 140 : 90;
+  for (let i = 0; i < n; i++) particles.push({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random() });
+  if (!fxRunning) { fxRunning = true; requestAnimationFrame(fxLoop); }
+}
+function fxLoop() {
+  if (!fxMode) { fxRunning = false; return; }
+  const W = fxCanvas.clientWidth, H = fxCanvas.clientHeight;
+  if (fxCanvas.width !== W || fxCanvas.height !== H) { fxCanvas.width = W; fxCanvas.height = H; }
+  fctx.clearRect(0, 0, W, H);
+  particles.forEach(p => {
+    if (fxMode === 'rain') {
+      p.y += 0.018 * p.s; p.x -= 0.002 * p.s;
+      fctx.strokeStyle = 'rgba(220,230,245,0.55)'; fctx.lineWidth = 1.2;
+      fctx.beginPath(); fctx.moveTo(p.x * W, p.y * H); fctx.lineTo(p.x * W - 3, p.y * H + 14 * p.s); fctx.stroke();
+    } else {
+      p.y += 0.0025 * p.s; p.x += Math.sin(p.y * 12 + p.s * 5) * 0.0008;
+      fctx.fillStyle = 'rgba(255,255,255,0.9)';
+      fctx.beginPath(); fctx.arc(p.x * W, p.y * H, 1.5 + p.s * 1.8, 0, Math.PI * 2); fctx.fill();
+    }
+    if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
+    if (p.x < -0.05) p.x = 1.05;
+  });
+  requestAnimationFrame(fxLoop);
+}
+
+fetchWeather();
+setInterval(fetchWeather, 10 * 60 * 1000);
+
+/* =====================================================
+   2. 时间段 → 背景（韩国时间 Asia/Seoul）
+   ===================================================== */
+const PHASES = {
+  // tint = 盖在插画上的色调，a = 色调浓度，sun = 阳光光晕，moon = 月亮
+  // filter = 直接调插画的颜色（不盖半透明层，画面保持清晰）
+  // tint   = 只在夜晚用一层蓝色「正片叠底」
+  dawn:   { filter: 'sepia(0.15) saturate(1.15) brightness(1.03)',                tint: '#ffffff', a: 0,   sun: 0.3,  moon: 0 },
+  day:    { filter: '',                                                            tint: '#ffffff', a: 0,   sun: 0.3,  moon: 0 },
+  sunset: { filter: 'sepia(0.35) saturate(1.35) hue-rotate(-12deg) contrast(1.05)', tint: '#ffffff', a: 0,   sun: 0.25, moon: 0 },
+  night:  { filter: 'brightness(0.6) saturate(0.85)',                              tint: '#4a5aa0', a: 0.6, sun: 0,    moon: 1 },
+};
+function kstHour() {
+  return +new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', hour: 'numeric', hour12: false })
+    .format(new Date()) % 24;
+}
+function kstMinutes() {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' })
+    .format(new Date()).split(':');
+  return (+h % 24) * 60 + +m;
+}
+// Real sunrise/sunset for Seoul today (falls back to fixed hours when offline)
+function phaseNow() {
+  if (!sunTimes) return phaseFromHour(kstHour());
+  const m = kstMinutes(), { rise, set } = sunTimes;
+  if (m >= rise - 30 && m < rise + 60) return 'dawn';     // 30 min before → 1 h after sunrise
+  if (m >= set - 60 && m < set + 20)  return 'sunset';   // 1 h before → 20 min after sunset
+  if (m >= rise + 60 && m < set - 60) return 'day';
+  return 'night';
+}
+function phaseFromHour(h) {
+  if (h >= 5 && h < 8)   return 'dawn';
+  if (h >= 8 && h < 16)  return 'day';
+  if (h >= 16 && h < 19) return 'sunset';
+  return 'night';
+}
+const timeMode = document.getElementById('timeMode');
+let currentPhase = null;
+function updateTime() {
+  const t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }).format(new Date());
+  const phase = timeMode.value === 'auto' ? phaseNow() : timeMode.value;
+  updateXmas(phase);
+  document.getElementById('clock').textContent = 'KST ' + t + ' · ' + phase;
+  if (phase === currentPhase) return;
+  currentPhase = phase;
+  const p = PHASES[phase];
+  const tint = document.getElementById('phaseTint');
+  tint.setAttribute('fill', p.tint); tint.setAttribute('opacity', p.a);
+  renderWeather();                         // 叠加真实天气
+}
+timeMode.onchange = () => { currentPhase = null; updateTime(); };
+
+// 🎄 Christmas night (Dec 25, KST) → cards turn into ornament balls
+let xmasOn = false;
+function isChristmasKST() {
+  const d = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' }).format(new Date());
+  return d === '12/25';
+}
+function updateXmas(phase) {
+  const on = document.getElementById('xmasPreview').checked || (isChristmasKST() && phase === 'night');
+  if (on === xmasOn) return;
+  xmasOn = on;
+  document.getElementById('scene').classList.toggle('xmas', on);
+  renderWeather();
+}
+// Christmas style chooser (saved in this browser)
+const xmasStyle = document.getElementById('xmasStyle');
+try { xmasStyle.value = localStorage.getItem('xmasStyle') || 'lantern'; } catch (e) {}
+function applyXmasStyle() {
+  const sc = document.getElementById('scene');
+  sc.classList.remove('st-lantern', 'st-bulb', 'st-star');
+  sc.classList.add('st-' + xmasStyle.value);
+  try { localStorage.setItem('xmasStyle', xmasStyle.value); } catch (e) {}
+}
+xmasStyle.onchange = applyXmasStyle;
+applyXmasStyle();
+
+// String lights draped over the pine trees (lantern style)
+(function buildFairyLights() {
+  const g = document.getElementById('fairyLights');
+  const NS = 'http://www.w3.org/2000/svg';
+  const COLORS = ['#ffd98a', '#ff9f7a', '#ffe9c4', '#b9dc8f', '#a9cdf0'];
+  // [x1, y1, x2, y2, sag] in the 2000×1126 picture
+  const strings = [[600, 420, 1080, 400, 70], [620, 560, 1060, 540, 55], [60, 580, 600, 570, 60],
+                   [1260, 420, 1700, 400, 70], [1600, 250, 1990, 260, 60], [1180, 545, 1560, 530, 50]];
+  strings.forEach(([x1, y1, x2, y2, sag], si) => {
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2 + sag * 2;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`);
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'rgba(30,35,28,0.7)'); path.setAttribute('stroke-width', '2.5');
+    g.appendChild(path);
+    const n = Math.round(Math.abs(x2 - x1) / 38);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * cx + t * t * x2;
+      const y = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * cy + t * t * y2;
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', (y + 6).toFixed(1)); c.setAttribute('r', '6');
+      c.setAttribute('fill', COLORS[(i + si) % COLORS.length]);
+      c.style.filter = 'drop-shadow(0 0 6px ' + COLORS[(i + si) % COLORS.length] + ')';
+      c.style.animation = 'twinkle ' + (1.4 + Math.random()) + 's ease-in-out ' + (-Math.random() * 2).toFixed(2) + 's infinite alternate';
+      g.appendChild(c);
+    }
+  });
+})();
+document.getElementById('xmasPreview').onchange = () => updateTime();
+updateTime();
+setInterval(updateTime, 30000);
+
+/* =====================================================
+   3. 写愿望 → 点击松树挂上
+   （之后可以把「鼠标点击」换成 MediaPipe 手势）
+   ===================================================== */
+let wishes = [];
+try { wishes = JSON.parse(localStorage.getItem('wishes') || '[]'); } catch (e) {}
+function save() { try { localStorage.setItem('wishes', JSON.stringify(wishes)); } catch (e) {} }
+
+function makeCard(w, ghost) {
+  const el = document.createElement('div');
+  el.className = 'card' + (ghost ? ' ghost' : '');
+  // 正面只显示昵称，背面是愿望内容
+  const inner = document.createElement('div'); inner.className = 'inner';
+  const front = document.createElement('div'); front.className = 'face front';
+  const back  = document.createElement('div'); back.className  = 'face back';
+  front.textContent = w.name || 'Anonymous / 匿名';
+  back.textContent  = w.text;
+  inner.append(front, back); el.appendChild(inner);
+
+  // 每张卡的亮度 = 挂上那一刻的光（之后不再随现场光线变化）
+  // 预览中的卡（ghost）跟着现在的光走，让参与者看到「此刻的光」
+  if (!ghost) {
+    const g = (typeof w.glow === 'number') ? w.glow : 0.1;    // 旧卡没有记录 → 当作没阳光
+    el.style.setProperty('--glow', g);
+    if (typeof w.hue === 'number') el.style.setProperty('--hue', w.hue);
+    // 背面下方的小字：写下的时间和当时的阳光
+    if (w.t) {
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(w.t));
+      const FEEL = { 0: '☁️', 0.5: '🌤', 1: '☀️' };
+      meta.textContent = time + (g >= 0.5 ? ' ☀️' : '')
+        + (w.feel !== undefined && w.feel !== null ? ' · 🤖' + Math.round(((w.ai ?? g) - 0.05) / 0.95 * 100) + '% · 🙂' + FEEL[w.feel] : '');
+      back.appendChild(meta);
+    }
+  }
+  // Christmas bulb / star (hidden on other days): a small light + the nickname
+  const orn = document.createElement('div'); orn.className = 'orn';
+  orn.innerHTML = '<div class="shape"></div><div class="nm"></div>';
+  orn.querySelector('.nm').textContent = w.name || '';
+  orn.querySelector('.shape').style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
+  el.appendChild(orn);
+  const BULB = ['#ffd98a', '#ff9f7a', '#ffe9c4', '#b9dc8f', '#a9cdf0'];   // warm white, amber, coral, soft green, soft blue
+  el.style.setProperty('--bulb', BULB[Math.abs(Math.floor((w.t || w.x * 997) / 1000)) % BULB.length]);
+  el.style.left = w.x + '%';
+  el.style.top  = w.y + '%';
+  el.style.animationDelay = (-Math.random() * 4).toFixed(2) + 's';
+  cardsEl.appendChild(el);
+  return el;
+}
+function render() {
+  cardsEl.innerHTML = '';
+  wishes.forEach((w, i) => { makeCard(w).dataset.index = i; });
+  renderList();
+}
+
+// 设置里的愿望列表：可以单独删除某一张卡
+function renderList() {
+  const list = document.getElementById('wishList');
+  if (!list) return;
+  document.getElementById('wishCount').textContent = '· ' + wishes.length;
+  list.innerHTML = '';
+  if (!wishes.length) { list.innerHTML = '<div class="empty-note">No wishes yet / 还没有愿望</div>'; return; }
+  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  // 最新的在最上面
+  wishes.map((w, i) => ({ w, i })).reverse().forEach(({ w, i }) => {
+    const row = document.createElement('div');
+    row.className = 'wish-row';
+    const g = typeof w.glow === 'number' ? w.glow : 0.1;
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = g >= 0.5 ? '#f2c14e' : '#6b6f78';      // 黄点 = 阳光下写的
+    const txt = document.createElement('div');
+    txt.className = 'txt';
+    const b = document.createElement('b'); b.textContent = w.name || 'Anonymous / 匿名';
+    const s = document.createElement('span'); s.textContent = ' · ' + w.text + (w.t ? ' · ' + fmt.format(new Date(w.t)) : '');
+    txt.append(b, s);
+    const del = document.createElement('button');
+    del.textContent = '✕ Delete / 删除';
+    del.onclick = () => {
+      if (!confirm('Delete this wish? / 删除这张愿望卡？\n\n' + (w.name || '') + '：' + w.text)) return;
+      wishes.splice(i, 1); save(); render();
+    };
+    const card = () => cardsEl.querySelector('.card[data-index="' + i + '"]');
+    row.onmouseenter = () => card() && card().classList.add('highlight');
+    row.onmouseleave = () => card() && card().classList.remove('highlight');
+    row.append(dot, txt, del);
+    list.appendChild(row);
+  });
+}
+render();
+
+let pending = null, ghostEl = null;
+const wishText = document.getElementById('wishText');
+
+const nickText = document.getElementById('nickText');
+function startPlacing() {
+  const text = wishText.value.trim();
+  const name = nickText.value.trim();
+  if (!name) { nickText.focus(); nickText.placeholder = 'Nickname first / 先写昵称'; return; }
+  if (!text) { wishText.focus(); return; }
+  // First ask the participant how the light feels (once per wish)
+  // 先弹出光线对比，问参与者自己的感觉
+  if (!human.asked) { human.asked = true; openLightPop(true); return; }
+  if (ghostEl) ghostEl.remove();
+  pending = { name, text };
+  scene.classList.add('placing');
+  ghostEl = makeCard({ name, text, x: 50, y: 40 }, true);
+  wishText.blur();
+}
+// 昵称框按回车 → 跳到愿望框
+nickText.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); wishText.focus(); }
+});
+document.getElementById('writeBtn').onclick = startPlacing;
+// 回车 = 写完愿望（Shift+回车 换行）
+wishText.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); startPlacing(); }
+});
+
+function scenePct(cx, cy) {
+  const r = scene.getBoundingClientRect();
+  return { x: (cx - r.left) / r.width * 100, y: (cy - r.top) / r.height * 100 };
+}
+function moveGhost(cx, cy) {
+  if (!ghostEl) return;
+  const p = scenePct(cx, cy);
+  ghostEl.style.left = p.x + '%';
+  ghostEl.style.top  = p.y + '%';
+}
+function overCanopy(cx, cy) {
+  const el = document.elementFromPoint(cx, cy);
+  return !!(el && el.closest && el.closest('.canopy'));
+}
+// 在屏幕坐标 (cx, cy) 尝试挂卡片：鼠标和手势共用
+// 避免卡片叠在一起：如果离已有卡片太近，就在附近找一个空位
+function freeSpot(p) {
+  const r = scene.getBoundingClientRect();
+  const minDX = 7.5, minDY = 13;            // 单位：场景宽/高的百分比
+  const clash = q => wishes.some(w => Math.abs(w.x - q.x) < minDX && Math.abs(w.y - q.y) < minDY);
+  if (!clash(p)) return p;
+  for (const rad of [6, 10, 14, 18]) {
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2;
+      const q = { x: p.x + Math.cos(a) * rad, y: p.y + Math.sin(a) * rad * 1.4 };
+      const sx = r.left + q.x / 100 * r.width, sy = r.top + q.y / 100 * r.height;
+      if (!clash(q) && overCanopy(sx, sy)) return q;
+    }
+  }
+  return p;                                  // 实在没空位就放原处
+}
+
+function tryHang(cx, cy) {
+  if (!pending || !overCanopy(cx, cy)) return false;   // 只有在树冠上才能挂
+  const p = freeSpot(scenePct(cx, cy));
+  // 记录挂上这一刻的光：发光强度和色调
+  const hueAt = parseFloat(getComputedStyle(root).getPropertyValue('--hue')) || 45;
+  wishes.push({ name: pending.name, text: pending.text, x: p.x, y: p.y, t: Date.now(),
+                glow: +(human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel)).toFixed(3),
+                hue: +hueAt.toFixed(1),
+                ai: +glowNow.toFixed(3), feel: human.feel });
+  human.feel = null; human.asked = false; lpFeelUI();   // next participant starts fresh
+  save();
+  pending = null; ghostEl = null;
+  scene.classList.remove('placing');
+  wishText.value = ''; nickText.value = '';   // 清空，留给下一位参与者
+  nickText.placeholder = 'Nickname / 昵称';
+  render();
+  return true;
+}
+
+/* ---------- 翻卡片：看背面的愿望 ---------- */
+// 卡片不接收鼠标事件（不挡树枝），所以用位置判断点到了哪张
+function cardAt(cx, cy) {
+  const list = [...cardsEl.querySelectorAll('.card:not(.ghost)')];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const r = list[i].getBoundingClientRect();
+    if (cx >= r.left && cx <= r.right && cy >= r.top - 10 && cy <= r.bottom) return list[i];
+  }
+  return null;
+}
+let flipTimer = null;
+function flipCard(el) {
+  const show = !el.classList.contains('flipped');
+  cardsEl.querySelectorAll('.card.flipped').forEach(c => c.classList.remove('flipped'));
+  clearTimeout(flipTimer);
+  if (show) {
+    el.classList.add('flipped');
+    flipTimer = setTimeout(() => el.classList.remove('flipped'), 8000);   // 8 秒后自动翻回正面
+  }
+}
+
+scene.addEventListener('mousemove', e => moveGhost(e.clientX, e.clientY));
+scene.addEventListener('click', e => {
+  if (pending) { tryHang(e.clientX, e.clientY); return; }
+  const c = cardAt(e.clientX, e.clientY);
+  if (c) flipCard(c);
+});
+
+/* =====================================================
+   4. 手势控制（MediaPipe Hand Landmarker）
+   -----------------------------------------------------
+   · 食指指尖 = 光标
+   · 拇指和食指捏合 🤏 = 挂上卡片
+   ===================================================== */
+const MP_VER = '0.10.14';
+const MP_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VER;
+const MODEL  = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const handCursor = document.getElementById('handCursor');
+const handStatus = document.getElementById('handStatus');
+let gestureOn = false, landmarker = null, loading = false;
+let lastVideoTime = -1, cur = null, pinching = false;
+
+function setStatus(t) { handStatus.textContent = 'Hand / 手：' + t; }
+
+document.getElementById('gesture').onchange = async e => {
+  gestureOn = e.target.checked;
+  handCursor.style.display = 'none';
+  if (!gestureOn) { setStatus('--'); return; }
+  if (!(await startCamera())) { setStatus('camera needed / 需要摄像头'); return; }
+  if (landmarker || loading) return;
+  loading = true;
+  setStatus('loading model… / 加载模型中…');
+  try {
+    const { FilesetResolver, HandLandmarker } = await import(MP_URL + '/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks(MP_URL + '/wasm');
+    const opts = delegate => ({
+      baseOptions: { modelAssetPath: MODEL, delegate },
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.4,     // 稍微放宽，手动得快时不容易丢
+    });
+    try { landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
+    catch (e) { landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
+    CONN = HandLandmarker.HAND_CONNECTIONS || [];
+    setStatus('ready, show your hand / 准备好了，请举起手');
+  } catch (err) {
+    console.error(err);
+    setStatus('failed to load (need internet) / 加载失败（需要联网）');
+  }
+  loading = false;
+};
+
+// 3D 距离（加上深度 z，手侧着时也更准）
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) || 0); }
+// 把摄像头中间区域映射到整个场景，手不用伸太远
+function remap(v, lo, hi) { return Math.min(1, Math.max(0, (v - lo) / (hi - lo))); }
+
+/* One Euro 滤波：手慢的时候很稳（去抖），手快的时候跟得上（低延迟） */
+class OneEuro {
+  constructor(minCutoff = 1.0, beta = 0.01, dCutoff = 1.0) {
+    Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: null });
+  }
+  static a(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  filter(x, t) {
+    if (this.x === null) { this.x = x; this.t = t; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    const dx = (x - this.x) / dt;
+    this.dx += OneEuro.a(this.dCutoff, dt) * (dx - this.dx);
+    const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);
+    this.x += OneEuro.a(cutoff, dt) * (x - this.x);
+    return this.x;
+  }
+  reset() { this.x = null; this.dx = 0; }
+}
+const fx = new OneEuro(), fy = new OneEuro();
+
+// 捏合灵敏度：滑块 1~5 → 捏合阈值；松开阈值比它大 0.15（防止抖动反复触发）
+const sens = document.getElementById('pinchSens');
+function pinchOn()  { return [0.25, 0.3, 0.35, 0.42, 0.5][sens.value - 1]; }
+function pinchOff() { return pinchOn() + 0.15; }
+
+// 在光标附近找树冠：手不需要非常准，附近 45px 内有树枝就算
+function snapToCanopy(cx, cy) {
+  if (overCanopy(cx, cy)) return { x: cx, y: cy };
+  for (const rad of [15, 30, 45]) {
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2;
+      const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
+      if (overCanopy(x, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
+// 摄像头预览上画手的骨架，方便看是否识别到
+const skel = document.getElementById('skel');
+const sctx = skel.getContext('2d');
+let CONN = [];
+function drawSkeleton(hand, isPinch) {
+  skel.width = skel.clientWidth; skel.height = skel.clientHeight;
+  sctx.clearRect(0, 0, skel.width, skel.height);
+  if (!hand) return;
+  const W = skel.width, H = skel.height;
+  sctx.strokeStyle = 'rgba(255,255,255,0.8)'; sctx.lineWidth = 2;
+  CONN.forEach(({ start, end }) => {
+    sctx.beginPath();
+    sctx.moveTo(hand[start].x * W, hand[start].y * H);
+    sctx.lineTo(hand[end].x * W, hand[end].y * H);
+    sctx.stroke();
+  });
+  [4, 8].forEach(i => {
+    sctx.fillStyle = isPinch ? '#f2c14e' : '#ff6b6b';
+    sctx.beginPath(); sctx.arc(hand[i].x * W, hand[i].y * H, 5, 0, Math.PI * 2); sctx.fill();
+  });
+}
+
+let lastSeen = 0, pinchFrames = 0;
+const POINT_HOLD = 600;                    // 指着卡片多久才翻（毫秒）
+let pointCard = null, pointStart = 0, pointDone = false;
+
+function handStep() {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const now = performance.now();
+  const res = landmarker.detectForVideo(video, now);
+  const hand = res.landmarks && res.landmarks[0];
+
+  if (!hand) {
+    drawSkeleton(null);
+    // 短暂丢失（< 0.4 秒）时保留光标，不要一闪一闪
+    if (now - lastSeen > 400) {
+      handCursor.style.display = 'none';
+      fx.reset(); fy.reset(); cur = null;
+      pinching = false; pinchFrames = 0;
+      handCursor.classList.remove('pinch');
+      setStatus('no hand / 未检测到手');
+    }
+    return;
+  }
+  lastSeen = now;
+
+  // 光标 = 拇指尖(4)和食指尖(8)的中点。
+  // 捏合时两指向中间合拢，这个点几乎不动，所以不会「一捏就跑偏」。
+  // ☝️ 「一根手指」：只有食指伸直，中指、无名指、小指弯曲，而且不是捏合
+  const ratio0 = dist(hand[4], hand[8]) / dist(hand[0], hand[9]);
+  const extended = (tip, pip) => dist(hand[0], hand[tip]) > dist(hand[0], hand[pip]) * 1.15;
+  const pointing = ratio0 > pinchOff() && extended(8, 6) && !extended(12, 10) && !extended(16, 14) && !extended(20, 18);
+  handCursor.classList.toggle('point', pointing);
+  // 指的时候光标跟着食指尖，其他时候用两指中点
+  const px = pointing ? hand[8].x : (hand[4].x + hand[8].x) / 2;
+  const py = pointing ? hand[8].y : (hand[4].y + hand[8].y) / 2;
+  const nx = remap(1 - px, 0.2, 0.8);    // 镜像
+  const ny = remap(py, 0.15, 0.75);
+  const r  = scene.getBoundingClientRect();
+  cur = { x: fx.filter(r.left + nx * r.width, now), y: fy.filter(r.top + ny * r.height, now) };
+
+  handCursor.style.display = 'block';
+  handCursor.style.left = (cur.x - r.left) + 'px';
+  handCursor.style.top  = (cur.y - r.top)  + 'px';
+  moveGhost(cur.x, cur.y);
+
+  // 捏合程度：两指距离 ÷ 手掌大小(手腕0 → 中指根9)，与手离镜头远近无关
+  const ratio = dist(hand[4], hand[8]) / dist(hand[0], hand[9]);
+  const progress = Math.min(1, Math.max(0, (pinchOff() - ratio) / (pinchOff() - pinchOn())));
+  handCursor.style.setProperty('--p', progress.toFixed(2));
+
+  const target = pending ? snapToCanopy(cur.x, cur.y) : null;
+  handCursor.classList.toggle('over', !!target);
+
+  if (!pinching) {
+    pinchFrames = ratio < pinchOn() ? pinchFrames + 1 : 0;
+    if (pinchFrames >= 2) {                 // 连续 2 帧才算捏合，防误触
+      pinching = true;
+      handCursor.classList.add('pinch');
+      if (target) tryHang(target.x, target.y);
+    }
+  } else if (ratio > pinchOff()) {          // 松开
+    pinching = false; pinchFrames = 0;
+    handCursor.classList.remove('pinch');
+  }
+  // ☝️ 用一根手指指着一张卡片停留 0.6 秒 → 翻到背面看愿望
+  let pointMsg = null;
+  if (pointing && !pending) {
+    const c = cardAt(cur.x, cur.y);
+    if (c !== pointCard) { pointCard = c; pointStart = now; pointDone = false; }
+    if (c && !pointDone) {
+      const prog = Math.min(1, (now - pointStart) / POINT_HOLD);
+      handCursor.style.setProperty('--p', prog.toFixed(2));
+      pointMsg = 'pointing at a card… / 正在指向卡片…';
+      if (prog >= 1) { flipCard(c); pointDone = true; }
+    } else if (c) {
+      pointMsg = 'reading the wish / 正在看愿望';
+    } else {
+      pointMsg = 'point at a card to read it / 用一根手指指向卡片';
+    }
+  } else {
+    pointCard = null; pointDone = false;
+  }
+
+  drawSkeleton(hand, pinching);
+  if (pointMsg) { setStatus('☝️ ' + pointMsg); return; }
+  setStatus(pinching ? 'pinch 🤏 / 捏合'
+    : pending ? (target ? 'on branch — pinch! / 在树枝上，捏合挂上' : 'move to a branch / 移到树枝上')
+    : 'tracking — press Enter after writing / 跟踪中，写好愿望按回车');
+}
+
+// 设置抽屉
+const drawer = document.getElementById('drawer');
+document.getElementById('openDrawer').onclick  = () => drawer.classList.add('open');
+document.getElementById('closeDrawer').onclick = () => drawer.classList.remove('open');
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') drawer.classList.remove('open');
+  // Shift+S toggles settings (works in presentation mode where the button is hidden)
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox';
+  if (e.shiftKey && e.code === 'KeyS' && !typing) { e.preventDefault(); drawer.classList.toggle('open'); }
+});
+const PRESENTATION = document.body.classList.contains('presentation');
+
+// 小摄像头下方的一行摘要：光源 · 亮度 · 等级
+setInterval(() => {
+  const t = id => document.getElementById(id).textContent;
+  document.getElementById('camBadge').textContent = PRESENTATION
+    ? (ai.model ? (/^sun/i.test(ai.label) ? '☀️ Sunlight / 阳光' : /^indoor/i.test(ai.label) ? '🏠 Indoor / 室内' : '…') : '…')
+    : (ai.model ? '🤖 ' + (ai.label || '…') : t('sSource')) + ' · ' + t('sBright') + ' · ' + t('sLevel');
+}, 300);
+
+document.getElementById('clearBtn').onclick = () => {
+  if (!wishes.length) return;
+  if (!confirm('Remove all wishes? / 确定清空所有愿望？')) return;
+  wishes = []; save(); render();
+};
+</script>
+</body>
+</html>
