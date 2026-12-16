@@ -39,6 +39,18 @@
   }
 
   /* 雨、雪的粒子层，和天气提示 */
+  /* 📱 live window view from a phone camera; the illustration comes back when it stops */
+  #liveBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
+  .scene.live #liveBg { display: block; }
+  .scene.live #bgImg, .scene.live #sun, .scene.live #moon, .scene.live #phaseTint,
+  .scene.live #greyVeil, .scene.live #fairyLights { display: none; }
+  #liveZone { display: none; }
+  .scene.live #liveZone { display: inline; }
+  .scene.live #canopyHits ellipse { display: none; }
+  .live-tag { position: absolute; right: 12px; top: 12px; z-index: 5; display: none;
+    font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.45); color: #fff; pointer-events: none; }
+  .live-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff4d4d; margin-right: 6px; vertical-align: 1px; }
+  .scene.live .live-tag { display: block; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .weather-msg {
     position: absolute; left: 14px; top: 14px; max-width: 60%;
@@ -424,6 +436,7 @@
 
     <!-- ========== 场景 ========== -->
     <div class="scene" id="scene">
+      <video id="liveBg" autoplay muted playsinline></video>
       <svg viewBox="0 0 2000 1126" preserveAspectRatio="xMidYMid slice" id="svg">
         <defs>
           <radialGradient id="sunGlow">
@@ -462,10 +475,13 @@
           <ellipse cx="1460" cy="445" rx="240" ry="65"/>
           <ellipse cx="1290" cy="565" rx="130" ry="45"/>
           <ellipse cx="1880" cy="450" rx="90" ry="45"/>
+          <!-- live view: the upper part of the picture (tree tops) is where cards can hang -->
+          <rect id="liveZone" x="40" y="40" width="1920" height="760"/>
         </g>
       </svg>
       <canvas id="fx"></canvas>
       <div class="weather-msg" id="weatherMsg"></div>
+      <div class="live-tag">LIVE · outside the window / 窗外实时</div>
       <div id="cards"></div>
       <div id="zoom">
         <button id="sendLight" type="button"></button>
@@ -642,6 +658,12 @@
       </div>
 
       <div class="panel">
+        <div class="label">📱 Window view / 窗外实时画面（phone camera / 手机摄像头）</div>
+        <select id="liveCam"><option value="">Illustration / 插画（no live view / 不用实时画面）</option></select>
+        <div class="label" id="liveInfo" style="margin:6px 0 0">iPhone: lock it, hold it sideways near the Mac → "iPhone camera" appears here. Key V = switch. / iPhone 锁屏横放在 Mac 旁边，这里就会出现“iPhone 相机”。按 V 切换。</div>
+      </div>
+
+      <div class="panel">
         <div class="label">Time of day (KST) / 时间段（韩国时间）</div>
         <select id="timeMode">
           <option value="auto">Auto · current KST / 自动 · 当前韩国时间</option>
@@ -776,6 +798,82 @@ function applyLight(pct, rgb) {
   document.getElementById('sGlow').textContent   = Math.round(glowNow * 100) + '%';
 }
 
+// --- 📱 Live window view (second camera, e.g. iPhone via Continuity Camera) ---
+// The Mac camera keeps facing the participant (sunlight + gestures);
+// the phone films the pine trees outside and replaces the illustration.
+// If the phone disconnects, the illustration comes back by itself.
+const liveBg = document.getElementById('liveBg');
+const liveSel = document.getElementById('liveCam');
+const liveInfo = document.getElementById('liveInfo');
+let liveStream = null, lastLive = '';
+try { lastLive = localStorage.getItem('liveCamLabel') || ''; } catch (e) {}
+async function videoInputs() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }
+  catch (e) { return []; }
+}
+const isPhone = d => /iphone|ipad|continuity|camo|droidcam|epoccam|phone/i.test(d.label);
+// the participant camera: built-in first, never the camera chosen for the window view
+async function faceCameraId() {
+  const cams = await videoInputs();
+  if (!cams.length || !cams[0].label) return null;            // no permission yet → browser default
+  const notLive = cams.filter(d => d.label !== liveSel.value && d.label !== lastLive);
+  const built = notLive.find(d => /facetime|built-in|内建|integrated/i.test(d.label)) || notLive.find(d => !isPhone(d));
+  return (built || notLive[0] || cams[0]).deviceId;
+}
+async function refreshLiveCams() {
+  const cams = await videoInputs();
+  const keep = liveSel.value || lastLive;
+  liveSel.innerHTML = '<option value="">Illustration / 插画（no live view / 不用实时画面）</option>' +
+    cams.filter(d => d.label).map(d => '<option>' + d.label.replace(/</g, '') + '</option>').join('');
+  if ([...liveSel.options].some(o => o.value === keep)) liveSel.value = keep;
+  // the phone (re)appeared and it was the chosen view → turn the live view back on
+  if (!liveStream && lastLive && liveSel.value === lastLive) startLive(lastLive);
+}
+function stopLive(msg) {
+  if (liveStream) liveStream.getTracks().forEach(t => t.stop());
+  liveStream = null; liveBg.srcObject = null;
+  scene.classList.remove('live');
+  liveInfo.textContent = msg || 'Showing the illustration / 正在显示插画';
+}
+async function startLive(label) {
+  stopLive();
+  if (!label) return;
+  const cam = (await videoInputs()).find(d => d.label === label);
+  if (!cam) { liveInfo.textContent = 'Camera not found — showing the illustration / 找不到这个摄像头，先显示插画'; return; }
+  try {
+    liveStream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: cam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    liveBg.srcObject = liveStream;
+    scene.classList.add('live');
+    liveInfo.textContent = '● Live: ' + label + ' / 实时画面中';
+    liveStream.getVideoTracks()[0].addEventListener('ended', () =>
+      stopLive('Phone disconnected — back to the illustration / 手机断开了，已回到插画'));
+  } catch (e) {
+    stopLive('Could not open ' + label + ' (' + e.name + ') — showing the illustration / 打不开，先显示插画');
+  }
+}
+liveSel.onchange = async () => {
+  lastLive = liveSel.value;
+  try { localStorage.setItem('liveCamLabel', lastLive); } catch (e) {}
+  // if the participant camera happened to open the phone, move it back to the built-in camera
+  const ft = video.srcObject && video.srcObject.getVideoTracks()[0];
+  if (lastLive && ft && ft.label === lastLive) { ft.stop(); camOn = false; await startCamera(); }
+  startLive(lastLive);
+};
+navigator.mediaDevices && navigator.mediaDevices.addEventListener &&
+  navigator.mediaDevices.addEventListener('devicechange', refreshLiveCams);
+// V = switch between live view and illustration
+document.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (typing || e.metaKey || e.ctrlKey || e.code !== 'KeyV') return;
+  if (liveStream) { stopLive(); }
+  else {
+    const phone = [...liveSel.options].map(o => o.value).find(v => v && (v === lastLive || /iphone|phone|camo|droidcam/i.test(v)));
+    if (phone) { liveSel.value = phone; liveSel.onchange(); }
+    else liveInfo.textContent = 'No phone camera found / 没有找到手机摄像头';
+  }
+});
+
 // --- 摄像头 ---
 const video = document.getElementById('video');
 const work  = document.getElementById('work');
@@ -785,10 +883,13 @@ let camOn = false, smooth = null;
 async function startCamera() {
   if (camOn) return true;
   try {
+    const faceId = await faceCameraId();
     video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+      video: Object.assign({ width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+                           faceId ? { deviceId: { exact: faceId } } : {}),
       audio: false,
     });
+    refreshLiveCams();
     document.getElementById('camPh').style.display = 'none';
     document.getElementById('camFloat').classList.add('on');
     document.getElementById('camOff').classList.remove('show');
