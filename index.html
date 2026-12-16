@@ -39,6 +39,18 @@
   }
 
   /* 雨、雪的粒子层，和天气提示 */
+  /* 📱 live window view from a phone camera; the illustration comes back when it stops */
+  #liveBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
+  .scene.live #liveBg { display: block; }
+  .scene.live #bgImg, .scene.live #sun, .scene.live #moon, .scene.live #phaseTint,
+  .scene.live #greyVeil, .scene.live #fairyLights { display: none; }
+  #liveZone { display: none; }
+  .scene.live #liveZone { display: inline; }
+  .scene.live #canopyHits ellipse { display: none; }
+  .live-tag { position: absolute; right: 12px; top: 12px; z-index: 5; display: none;
+    font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.45); color: #fff; pointer-events: none; }
+  .live-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff4d4d; margin-right: 6px; vertical-align: 1px; }
+  .scene.live .live-tag { display: block; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .weather-msg {
     position: absolute; left: 14px; top: 14px; max-width: 60%;
@@ -55,6 +67,46 @@
     margin-top: 12px; padding: 10px; border-radius: 14px;
     background: var(--panel); border: 1px solid var(--line);
   }
+  /* 🎄 coloured cards (classic Christmas palette); brightness still comes from sunlight */
+  /* colours appear only on Christmas night; on other days every card is plain paper */
+  .scene.xmas .card.colored .face { background: var(--cc); color: var(--ct); }
+  .scene.xmas .card.colored .meta { opacity: 0.85; }
+  .scene.xmas.st-lantern .card.colored .face {
+    background: radial-gradient(circle at 50% 55%, #fff8e6 0%, var(--bulb) 45%, var(--cc) 100%); color: var(--ct);
+  }
+  .scene.xmas.st-star .card.colored .orn .shape { background: var(--bulb); }
+  .shapes { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .shapes button {
+    width: 32px; height: 32px; padding: 0; font-size: 17px; line-height: 1; color: var(--muted);
+    background: #15171b; border: 2px solid transparent; border-radius: 8px; cursor: pointer;
+  }
+  .shapes button svg { width: 22px; height: 22px; display: block; margin: auto; }
+  .shapes button.on { border-color: var(--accent); background: #2a2618; }
+  /* 🎄 Christmas night: a card with a chosen shape becomes that shape on the tree */
+  #scene.xmas .card.shaped { box-shadow: none; filter: none; }
+  #scene.xmas .card.shaped::after { display: none; }
+  #scene.xmas .card.shaped::before { top: -10px; height: 10px; background: rgba(240,230,200,0.8); }
+  #scene.xmas .card.shaped .inner { opacity: 0; transition: opacity 0.3s, transform 0.6s; }
+  #scene.xmas .card.shaped.flipped .inner { opacity: 1; }
+  #scene.xmas .card.shaped .orn {
+    display: block; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    text-align: center; pointer-events: none; transition: opacity 0.3s;
+    filter: drop-shadow(0 0 calc(3px + var(--glow) * 16px) rgba(255, 220, 140, calc(0.35 + var(--glow) * 0.65)));
+  }
+  #scene.xmas .card.shaped.flipped .orn { opacity: 0; }
+  #scene.xmas .card.shaped .orn .shape {
+    width: auto; height: auto; background: none; clip-path: none; box-shadow: none; border-radius: 0;
+    width: clamp(48px, 4.8vw, 80px); height: clamp(48px, 4.8vw, 80px); margin: 0 auto;
+    filter: brightness(calc(0.85 + var(--glow) * 0.3));
+  }
+  #scene.xmas .card.shaped .orn .shape::before { display: none; }
+  #scene.xmas .card.shaped .orn .shape svg { width: 100%; height: 100%; display: block; }
+  .colors { display: flex; gap: 6px; align-items: center; }
+  .colors button {
+    width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent;
+    background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); cursor: pointer;
+  }
+  .colors button.on { border-color: #fff; transform: scale(1.15); }
   .wishbar input[type=text] {
     flex: 1 1 260px; min-width: 0; height: 42px;
     background: #15171b; color: var(--text); border: 1px solid var(--line);
@@ -76,6 +128,13 @@
     box-shadow: 0 4px 14px rgba(0,0,0,0.35); display: none; z-index: 4;
   }
   .cam-float.on { display: block; }
+  .cam-off {
+    position: absolute; right: 14px; bottom: 14px; z-index: 6; display: none;
+    background: rgba(20,22,28,0.85); color: #fff; border: 1px solid #f2c14e; border-radius: 12px;
+    padding: 10px 14px; font-size: 14px; line-height: 1.4; text-align: left; cursor: pointer;
+  }
+  .cam-off.show { display: block; }
+  .cam-off small { color: #c9ccd3; }
   .cam-badge {
     font-size: 11px; color: #fff; background: rgba(0,0,0,0.6);
     padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -150,16 +209,119 @@
     display: flex; align-items: center; justify-content: center;
     border-radius: inherit;
     /* 没阳光（glow≈0）：灰暗的旧纸；有阳光（glow≈1）：明亮温暖的纸 */
-    background: hsl(var(--hue), calc(15% + var(--glow) * 70%), calc(48% + var(--glow) * 42%));
+    background: hsl(var(--hue), calc(var(--cs, 15%) + var(--glow) * 65%), calc(48% + var(--glow) * 40%));
   }
   .card .front { font-weight: 700; font-size: 1.1em; }
   .card .back { flex-direction: column; gap: 4px; }
-  .card .meta { font-size: 0.75em; opacity: 0.6; }
+  .card .meta { font-size: 0.75em; opacity: 0.75; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  /* the colour of the light on the writer's face at that moment */
+  .card .lightdot { width: 1.6em; height: 1.6em; border-radius: 50%; flex: none;
+    border: 1px solid rgba(74,58,34,0.35); box-shadow: 0 0 6px var(--lc); background: var(--lc); }
   .card .back {
     transform: rotateY(180deg); font-size: 0.85em;
-    background: hsl(var(--hue), calc(12% + var(--glow) * 55%), calc(55% + var(--glow) * 38%));
+    background: hsl(var(--hue), calc(var(--cs, 15%) * 0.8 + var(--glow) * 50%), calc(58% + var(--glow) * 34%));
   }
   @keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+
+  /* 🔍 Opened card: comes off the tree, enlarges in the middle of the window, then flips */
+  #zoom {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(10, 12, 22, 0.5); opacity: 0; transition: opacity 0.35s;
+  }
+  #zoom.show { display: flex; }
+  #zoom.on { opacity: 1; }
+  #zoom .card.zoomed {
+    position: relative; left: auto !important; top: auto !important;
+    transform: none; scale: 1; rotate: 0deg; animation: none;
+    width: min(34%, 340px); min-width: 0;
+    font-size: clamp(16px, 1.7vw, 24px); line-height: 1.45;
+    perspective: 1400px;
+  }
+  #zoom .card.zoomed::before, #zoom .card.zoomed::after { display: none; }
+  #zoom .card.zoomed .face { min-height: min(42vh, 380px); padding: 34px 24px 22px; }
+  #zoom .card.zoomed .inner { transition: transform 0.7s ease, opacity 0.3s; }
+  #zoom .card.zoomed .orn .shape { width: min(18vh, 170px) !important; height: min(18vh, 170px) !important; }
+  #zoom .card.zoomed .orn { top: 50% !important; transform: translate(-50%, -50%) !important; }
+  #zoom .card.zoomed .orn .nm { font-size: 0.9em; margin-top: 8px; }
+  .card .from { display: none; }
+  #zoom .card.zoomed .from { display: block; font-size: 0.8em; opacity: 0.75; font-style: italic; }
+  #zoom { flex-direction: column; gap: 16px; }
+  #sendLight {
+    font: inherit; font-size: 15px; font-weight: 700; padding: 10px 22px; border-radius: 999px; cursor: pointer;
+    color: #4a3410; background: linear-gradient(#ffe7a3, #f5c35a); border: none;
+    box-shadow: 0 0 18px rgba(255, 210, 120, 0.55); opacity: 0; transition: opacity 0.4s 0.6s, transform 0.2s;
+  }
+  #zoom.on #sendLight { opacity: 1; }
+  #sendLight:hover { transform: scale(1.05); }
+  #sendLight.sent { background: #2a2618; color: #f5d68a; box-shadow: none; cursor: default; }
+  #sendLight .n { font-weight: 400; opacity: 0.8; margin-left: 6px; }
+  @keyframes lightIn { 0% { filter: brightness(1); } 40% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
+  #zoom .card.zoomed.lit { animation: lightIn 0.9s ease; }
+  #zoom .hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center;
+    font-size: 12px; color: rgba(255,255,255,0.7); pointer-events: none; }
+  .card.away { visibility: hidden; }
+
+  /* ---------- 🎄 Christmas night: 3 styles (Settings → Christmas style) ----------
+     Each wish keeps its own --glow from the moment it was hung:
+     wishes written in sunlight shine brightest, the others glow softly. */
+  .card .orn { display: none; }
+  #fairyLights { display: none; }
+  @keyframes twinkle { from { opacity: 0.55; } to { opacity: 1; } }
+
+  /* 1) Lantern: same paper card, lit warmly from inside + string lights on the trees */
+  .scene.xmas.st-lantern #fairyLights { display: inline; }
+  .scene.xmas.st-lantern .card {
+    filter: none;
+    box-shadow:
+      0 0 calc(10px + var(--glow) * 30px) calc(2px + var(--glow) * 8px) rgba(255, 196, 110, calc(0.35 + var(--glow) * 0.55)),
+      0 2px 4px rgba(0,0,0,0.3);
+  }
+  .scene.xmas.st-lantern .card .face {
+    color: #5a3c14;
+    background: radial-gradient(circle at 50% 55%,
+      hsl(var(--oh, 46), 100%, calc(80% + var(--glow) * 12%)) 0%,
+      hsl(var(--oh, 40), 85%, calc(62% + var(--glow) * 16%)) 60%,
+      hsl(var(--oh, 34), 70%, calc(46% + var(--glow) * 14%)) 100%);
+  }
+
+  /* 2 & 3) Bulb / Star: a small light on the tree; point at it to open the paper card */
+  .scene.xmas.st-bulb .card, .scene.xmas.st-star .card { box-shadow: none; filter: none; }
+  .scene.xmas.st-bulb .card::after, .scene.xmas.st-star .card::after { display: none; }
+  .scene.xmas.st-bulb .card::before, .scene.xmas.st-star .card::before { height: 10px; top: -10px; background: rgba(40,40,30,0.7); }
+  .scene.xmas.st-bulb .card .inner, .scene.xmas.st-star .card .inner { opacity: 0; transition: opacity 0.3s, transform 0.6s; }
+  .scene.xmas.st-bulb .card.flipped .inner, .scene.xmas.st-star .card.flipped .inner { opacity: 1; }
+  .scene.xmas.st-bulb .card .orn, .scene.xmas.st-star .card .orn {
+    display: block; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    text-align: center; pointer-events: none; transition: opacity 0.3s;
+  }
+  .scene.xmas .card.flipped .orn { opacity: 0; }
+  .card .orn .shape { margin: 0 auto; animation: twinkle 1.8s ease-in-out infinite alternate; }
+  .card .orn .nm {
+    margin-top: 4px; font-size: 0.95em; font-weight: 700; color: #fff3d6; white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  }
+  /* bulb */
+  .scene.xmas.st-bulb .orn .shape {
+    width: 22px; height: 30px;
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: radial-gradient(circle at 50% 40%, #fffaf0 0 18%, var(--bulb) 55%);
+    box-shadow: 0 0 calc(14px + var(--glow) * 30px) calc(3px + var(--glow) * 10px) var(--bulb);
+    filter: brightness(calc(0.85 + var(--glow) * 0.3));
+    position: relative;
+  }
+  .scene.xmas.st-bulb .orn .shape::before {   /* little socket */
+    content: ""; position: absolute; left: 50%; top: -7px; width: 11px; height: 8px;
+    margin-left: -5.5px; border-radius: 2px; background: #3d4a3a;
+  }
+  /* star */
+  .scene.xmas.st-star .orn { filter: drop-shadow(0 0 calc(4px + var(--glow) * 14px) rgba(255, 214, 120, calc(0.5 + var(--glow) * 0.5))); }
+  .scene.xmas.st-star .orn .shape {
+    width: 40px; height: 40px;
+    background: hsl(var(--oh, 44), 90%, calc(58% + var(--glow) * 22%));
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  }
+
 
   .hint {
     position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
@@ -215,9 +377,51 @@
   }
   label.check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
   #work { display: none; }
+
+  /* ---------- 💡 Light check pop-up: indoor light vs sunlight ---------- */
+  .lp-back {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    background: rgba(8, 10, 14, 0.6); align-items: center; justify-content: center; padding: 20px;
+  }
+  .lp-back.open { display: flex; }
+  .lp {
+    width: min(760px, 100%); max-height: 100%; overflow: auto;
+    background: #1b1e25; border: 1px solid #2f3440; border-radius: 16px; padding: 22px 26px;
+    color: #e8e6e1; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .lp h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .lp .sub { color: #8a8f99; font-size: 13px; margin-bottom: 18px; }
+  .lp h3 { font-size: 13px; color: #8a8f99; font-weight: 500; margin: 18px 0 10px; letter-spacing: .03em; }
+  .lp-row { display: grid; grid-template-columns: 190px 1fr 56px; gap: 12px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .lp-bar { height: 14px; background: #0f1115; border-radius: 7px; overflow: hidden; }
+  .lp-bar > div { height: 100%; border-radius: 7px; transition: width .4s; }
+  .lp-row b { text-align: right; font-variant-numeric: tabular-nums; }
+  .lp-row.now { font-weight: 700; }
+  .lp-sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: center; font-size: 13px; }
+  .lp-sw .dot { width: 86px; height: 86px; border-radius: 50%; margin: 0 auto 8px; border: 2px solid #2f3440; transition: background .4s; }
+  .lp-sw .now .dot { border-color: #f2c14e; width: 100px; height: 100px; }
+  .lp-scale { position: relative; height: 18px; margin: 22px 6px 30px; border-radius: 9px;
+    background: linear-gradient(90deg, #b9d3ff, #eef1f5 45%, #ffe2a6 70%, #ffb45e); }
+  .lp-mark { position: absolute; top: -6px; width: 4px; height: 30px; margin-left: -2px; border-radius: 2px; background: #fff; transition: left .4s; }
+  .lp-mark span { position: absolute; top: 32px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; color: #c9ccd3; }
+  .lp-mark.now { background: #f2c14e; width: 6px; margin-left: -3px; }
+  .lp-mark.now span { top: -22px; color: #f2c14e; font-weight: 700; }
+  .lp-ends { display: flex; justify-content: space-between; font-size: 12px; color: #8a8f99; margin: -22px 6px 0; }
+  .lp-verdict { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: #252a33; font-size: 15px; line-height: 1.5; }
+  .lp-feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lp-feel button { padding: 14px 8px; font-size: 14px; line-height: 1.4; background: #252a33; color: #e8e6e1; border: 2px solid #2f3440; }
+  .lp-feel button.on { border-color: #f2c14e; background: #3a3322; }
+  .lp-ask { border: 2px solid #f2c14e; border-radius: 12px; padding: 4px 14px 14px; margin-top: 18px; }
+  .lp-vs { margin-top: 10px; font-size: 14px; line-height: 1.5; color: #c9ccd3; }
+  .lp-go { display: none; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+  .lp.asking .lp-go { display: flex; }
+  .lp-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  .lp-foot small { color: #8a8f99; flex: 1; min-width: 200px; }
+
   /* Presentation mode: hide dev tools (Shift+S opens settings) */
   body.presentation #openDrawer { display: none; }
   body.presentation .dev-only { display: none; }
+  body.presentation .pill:has(#gesture) { display: none; }   /* gestures are always on */
 </style>
 </head>
 <body class="presentation">
@@ -232,6 +436,7 @@
 
     <!-- ========== 场景 ========== -->
     <div class="scene" id="scene">
+      <video id="liveBg" autoplay muted playsinline></video>
       <svg viewBox="0 0 2000 1126" preserveAspectRatio="xMidYMid slice" id="svg">
         <defs>
           <radialGradient id="sunGlow">
@@ -253,6 +458,7 @@
         <rect class="cloud" id="greyVeil" width="2000" height="1126" fill="#a7aeb6" opacity="0" pointer-events="none" style="mix-blend-mode:multiply"/>
 
         <!-- 松树树冠的「可挂卡片区域」（透明，按插画里树冠的位置标出） -->
+        <g id="fairyLights" pointer-events="none"></g>
         <g class="canopy" id="canopyHits" fill="transparent">
           <!-- 左窗：左边的松树 -->
           <ellipse cx="160" cy="615" rx="150" ry="55"/>
@@ -269,15 +475,23 @@
           <ellipse cx="1460" cy="445" rx="240" ry="65"/>
           <ellipse cx="1290" cy="565" rx="130" ry="45"/>
           <ellipse cx="1880" cy="450" rx="90" ry="45"/>
+          <!-- live view: the upper part of the picture (tree tops) is where cards can hang -->
+          <rect id="liveZone" x="40" y="40" width="1920" height="760"/>
         </g>
       </svg>
       <canvas id="fx"></canvas>
       <div class="weather-msg" id="weatherMsg"></div>
+      <div class="live-tag">LIVE · outside the window / 窗外实时</div>
       <div id="cards"></div>
+      <div id="zoom">
+        <button id="sendLight" type="button"></button>
+        <div class="hint">Pinch 🤏 or tap ☀ to send light · tap anywhere else to hang it back / 捏一下或点 ☀ 送光 · 点其他地方放回树上</div>
+      </div>
       <div class="hand-cursor" id="handCursor"></div>
       <div class="hint">Click or pinch 🤏 on a pine branch to hang your wish / 点击或捏合手指，把愿望挂到松树上</div>
 
       <!-- 角落的小摄像头（开启后出现） -->
+      <button class="cam-off" id="camOff">📷 Turn on camera / 开启摄像头<br><small id="camOffWhy">Click here, then choose “Allow” / 点这里，然后选“允许”</small></button>
       <div class="cam-float" id="camFloat">
         <div class="cam-box">
           <video id="video" autoplay playsinline muted></video>
@@ -292,10 +506,77 @@
     <div class="wishbar">
       <input type="text" id="nickText" class="nick" maxlength="12" placeholder="Nickname / 昵称">
       <input type="text" id="wishText" maxlength="60" placeholder="Write your wish, press Enter / 写下愿望，按回车">
+      <div class="shapes" id="shapes" title="Your Christmas shape — your card becomes it on Dec 25 night / 你的圣诞造型：12 月 25 日晚上，卡片会变成它">
+        <button data-s="" class="on" title="Paper card / 纸卡片">—</button>
+        <button data-s="star" title="Star / 星星"></button>
+        <button data-s="bell" title="Bell / 铃铛"></button>
+        <button data-s="gift" title="Gift / 礼物"></button>
+        <button data-s="stocking" title="Stocking / 圣诞袜"></button>
+        <button data-s="ball" title="Ornament / 圣诞球"></button>
+        <button data-s="snowman" title="Snowman / 雪人"></button>
+        <button data-s="cane" title="Candy cane / 拐杖糖"></button>
+        <button data-s="tree" title="Tree / 圣诞树"></button>
+        <button data-s="snowflake" title="Snowflake / 雪花"></button>
+      </div>
+      <label class="pill" title="Others will only see your nickname / 别人只能看到昵称"><input type="checkbox" id="secretWish"> 🔒 Secret / 保密</label>
       <button id="writeBtn">Hang / 挂上</button>
       <label class="pill"><input type="checkbox" id="gesture"> ✋ Gesture / 手势</label>
+      <button class="secondary" id="lightBtn">💡 Light / 光线</button>
       <div class="status" id="handStatus">Hand / 手：--</div>
     </div>
+</div>
+
+<!-- ========== 💡 光线对比弹窗：室内光 vs 阳光 ========== -->
+<div class="lp-back" id="lightPop">
+  <div class="lp">
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
+      <div>
+        <h2>💡 Your light now / 你现在的光</h2>
+        <div class="sub">Indoor light vs sunlight — strength and colour / 室内光和阳光：强度与颜色对比</div>
+      </div>
+      <button class="icon-btn" id="lpClose">✕</button>
+    </div>
+
+    <h3>BRIGHTNESS / 亮度</h3>
+    <div class="lp-row"><span>💡 Indoor light / 室内光</span><div class="lp-bar"><div id="lpBi" style="background:#f0a95a"></div></div><b id="lpBiV">--</b></div>
+    <div class="lp-row now"><span>🙂 You now / 你现在</span><div class="lp-bar"><div id="lpBn" style="background:#f2c14e"></div></div><b id="lpBnV">--</b></div>
+    <div class="lp-row"><span>☀️ Sunlight / 阳光</span><div class="lp-bar"><div id="lpBs" style="background:#fff0c4"></div></div><b id="lpBsV">--</b></div>
+
+    <h3>COLOUR / 光的颜色</h3>
+    <div class="lp-sw">
+      <div><div class="dot" id="lpCi"></div>💡 Indoor light<br>室内光</div>
+      <div class="now"><div class="dot" id="lpCn"></div><b>🙂 You now<br>你现在</b></div>
+      <div><div class="dot" id="lpCs"></div>☀️ Sunlight<br>阳光</div>
+    </div>
+    <div class="lp-scale">
+      <div class="lp-mark" id="lpMi"><span>💡</span></div>
+      <div class="lp-mark" id="lpMs"><span>☀️</span></div>
+      <div class="lp-mark now" id="lpMn"><span>you / 你</span></div>
+    </div>
+    <div class="lp-ends"><span>❄️ Cool, bluish white / 冷白偏蓝</span><span>Warm, golden / 暖黄 🔥</span></div>
+
+    <div class="lp-verdict" id="lpVerdict">--</div>
+
+    <div class="lp-ask">
+      <h3 style="margin-top:12px">🙂 HOW DOES IT FEEL TO YOU? / 你自己感觉呢？</h3>
+      <div class="lp-feel" id="lpFeel">
+        <button data-feel="0">☁️ No sun<br>没有阳光</button>
+        <button data-feel="0.5">🌤 A little sun<br>有一点阳光</button>
+        <button data-feel="1">☀️ Strong sun<br>阳光很强</button>
+      </div>
+      <div class="lp-vs" id="lpVs">The AI looks, you feel — your wish's light is decided by both of you.<br>AI 负责看，你负责感觉，愿望的光由你们一起决定。</div>
+      <div class="lp-go">
+        <button class="secondary" id="lpSkip">Skip — AI only / 跳过，只用 AI</button>
+        <button id="lpGo">Hang my wish → / 挂上愿望 →</button>
+      </div>
+    </div>
+
+    <div class="lp-foot">
+      <button class="secondary" id="lpSaveIn">📌 Save as indoor light / 存为室内光</button>
+      <button class="secondary" id="lpSaveSun">📌 Save as sunlight / 存为阳光</button>
+      <small id="lpNote">--</small>
+    </div>
+  </div>
 </div>
 
 <!-- ========== 设置抽屉：调试和校准 ========== -->
@@ -320,13 +601,26 @@
       </div>
 
       <div class="panel">
+        <div class="label">💡 Window light sensor (Arduino) / 窗边光线传感器</div>
+        <div class="row" style="margin-top:0">
+          <button id="sensorBtn">Connect sensor / 连接传感器</button>
+          <button class="secondary" id="sensorOff">Disconnect / 断开</button>
+        </div>
+        <div class="stats">
+          <div><span>Window light / 窗外光线</span><b id="sLux">--</b></div>
+          <div><span>Sensor level / 传感器强度</span><b id="sLuxPct">--</b></div>
+        </div>
+        <div class="label" id="sensorStatus" style="margin:8px 0 0">Not connected — using AI only / 未连接，只用 AI</div>
+      </div>
+
+      <div class="panel">
         <div class="label">Light from the window / 窗外光线 → Card glow / 卡片亮度</div>
         <div class="row" style="margin-top:0">
           <button id="camBtn">Start Camera / 开启摄像头</button>
         </div>
-        <div class="dev-only">
-        <label class="check"><input type="checkbox" id="manual"> Manual test: slider = sunlight / 手动测试：滑块 = 阳光强度</label>
+        <label class="check"><input type="checkbox" id="manual"> ☀️ Simulated sunlight (demo) / 模拟阳光（演示用）：slider = sunlight / 滑块 = 阳光强度</label>
         <input type="range" id="slider" min="0" max="100" value="40" disabled>
+        <div class="dev-only">
         <div class="stats">
           <div><span>Brightness / 亮度</span><b id="sBright">--</b></div>
           <div><span>Light Level / 光照等级</span><b id="sLevel">--</b></div>
@@ -364,6 +658,12 @@
       </div>
 
       <div class="panel">
+        <div class="label">📱 Window view / 窗外实时画面（phone camera / 手机摄像头）</div>
+        <select id="liveCam"><option value="">Illustration / 插画（no live view / 不用实时画面）</option></select>
+        <div class="label" id="liveInfo" style="margin:6px 0 0">iPhone: lock it, hold it sideways near the Mac → "iPhone camera" appears here. Key V = switch. / iPhone 锁屏横放在 Mac 旁边，这里就会出现“iPhone 相机”。按 V 切换。</div>
+      </div>
+
+      <div class="panel">
         <div class="label">Time of day (KST) / 时间段（韩国时间）</div>
         <select id="timeMode">
           <option value="auto">Auto · current KST / 自动 · 当前韩国时间</option>
@@ -372,6 +672,12 @@
           <option value="sunset">Sunset / 傍晚</option>
           <option value="night">Night / 夜晚</option>
         </select>
+        <select id="xmasStyle" style="margin-top:8px">
+          <option value="lantern">🏮 Lantern cards + string lights / 发光纸卡 + 小灯串</option>
+          <option value="bulb">💡 Light bulbs / 小灯泡</option>
+          <option value="star">⭐ Stars / 星星</option>
+        </select>
+        <label class="check"><input type="checkbox" id="xmasPreview"> 🎄 Christmas preview / 圣诞预览（auto on Dec 25 night / 12 月 25 日晚上自动开启）</label>
       </div>
 
       <div class="panel">
@@ -384,6 +690,61 @@
 <canvas id="work" width="80" height="60"></canvas>
 
 <script>
+// 🎄 Christmas shapes — flat drawings in the same style and colours as the window illustration
+const SHAPES = (() => {
+  const R = '#b5543c', R2 = '#8f3d2c', G = '#557048', G2 = '#3f5636', Y = '#d9a441', Y2 = '#b98a32',
+        C = '#efe3c6', W = '#f6efe2', B = '#9fb3cf', K = '#4a3a2a', O = '#d9823f';
+  const svg = body => '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>';
+  return {
+    star: svg(`<path d="M32 5 L39.5 23.5 L59 24.5 L44 37 L49 57 L32 46 L15 57 L20 37 L5 24.5 L24.5 23.5Z" fill="${Y}" stroke="${Y}" stroke-width="4" stroke-linejoin="round"/>
+               <path d="M32 14 L36 25 L32 33 L28 25Z" fill="${C}" opacity=".55"/>`),
+    bell: svg(`<path d="M32 12 C21 12 17 23 17 33 C17 41 13 45 10 49 L54 49 C51 45 47 41 47 33 C47 23 43 12 32 12Z" fill="${Y}"/>
+               <rect x="10" y="46" width="44" height="5" rx="2.5" fill="${Y2}"/>
+               <circle cx="32" cy="55" r="5" fill="${Y2}"/>
+               <ellipse cx="25" cy="10" rx="7" ry="4.5" fill="${R}"/><ellipse cx="39" cy="10" rx="7" ry="4.5" fill="${R}"/><circle cx="32" cy="10" r="3.5" fill="${R2}"/>
+               <path d="M24 26 C24 21 27 18 30 17" stroke="${C}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>`),
+    gift: svg(`<rect x="12" y="28" width="40" height="28" rx="2" fill="${R}"/>
+               <rect x="9" y="20" width="46" height="10" rx="2" fill="${R2}"/>
+               <rect x="29" y="20" width="6" height="36" fill="${C}"/>
+               <ellipse cx="25" cy="15" rx="8" ry="5" fill="${C}" transform="rotate(-20 25 15)"/>
+               <ellipse cx="39" cy="15" rx="8" ry="5" fill="${C}" transform="rotate(20 39 15)"/>
+               <circle cx="32" cy="18" r="3.5" fill="${Y}"/>`),
+    stocking: svg(`<path d="M22 17 L42 17 L42 38 C42 49 35 56 24 56 C15 56 11 51 11 46 C11 41 15 38 22 37Z" fill="${R}"/>
+               <path d="M11 46 C11 41 15 38 22 37 L22 46 C18 46 15 48 13 51 C11.5 49.5 11 48 11 46Z" fill="${R2}"/>
+               <rect x="19" y="8" width="26" height="11" rx="4" fill="${C}"/>
+               <circle cx="44" cy="10" r="3" fill="${G}"/>`),
+    ball: svg(`<circle cx="32" cy="37" r="20" fill="${R}"/>
+               <path d="M13 35 C22 39 42 39 51 35 L51 40 C42 44 22 44 13 40Z" fill="${C}"/>
+               <rect x="27" y="12" width="10" height="7" rx="1.5" fill="${Y}"/>
+               <path d="M23 27 C24 24 27 22 30 21" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>`),
+    snowman: svg(`<circle cx="32" cy="44" r="15" fill="${W}"/><circle cx="32" cy="23" r="11" fill="${W}"/>
+               <rect x="22" y="31" width="20" height="5" rx="2.5" fill="${R}"/><rect x="34" y="33" width="5" height="10" rx="2" fill="${R}"/>
+               <rect x="23" y="12" width="18" height="3" rx="1.5" fill="${G2}"/><rect x="26" y="3" width="12" height="10" rx="2" fill="${G2}"/>
+               <circle cx="28" cy="21" r="1.6" fill="${K}"/><circle cx="36" cy="21" r="1.6" fill="${K}"/>
+               <path d="M32 24 L40 26 L32 27Z" fill="${O}"/>
+               <circle cx="32" cy="42" r="1.6" fill="${K}"/><circle cx="32" cy="49" r="1.6" fill="${K}"/>`),
+    cane: svg(`<path d="M38 58 L38 22 C38 11 22 11 22 21" stroke="${W}" stroke-width="9" fill="none" stroke-linecap="round"/>
+               <path d="M38 58 L38 22 C38 11 22 11 22 21" stroke="${R}" stroke-width="9" fill="none" stroke-linecap="butt" stroke-dasharray="5 6"/>
+               <path d="M44 30 C50 28 52 33 49 36 M44 30 C40 25 35 28 37 32" stroke="${G}" stroke-width="3" fill="none" stroke-linecap="round"/>`),
+    tree: svg(`<rect x="28" y="50" width="8" height="9" fill="#8a5a3b"/>
+               <path d="M32 10 L48 30 L40 30 L52 44 L12 44 L24 30 L16 30Z" fill="${G}"/>
+               <path d="M32 10 L48 30 L40 30 L52 44 L32 44Z" fill="${G2}"/>
+               <path d="M12 44 L52 44 L50 51 L14 51Z" fill="${G2}"/>
+               <path d="M32 3 L34.5 8.5 L40 9 L36 12.5 L37 18 L32 15 L27 18 L28 12.5 L24 9 L29.5 8.5Z" fill="${Y}"/>
+               <circle cx="27" cy="36" r="2.5" fill="${R}"/><circle cx="38" cy="25" r="2.5" fill="${C}"/><circle cx="41" cy="39" r="2.5" fill="${Y}"/>`),
+    snowflake: svg(`<g stroke="${W}" stroke-width="4" stroke-linecap="round" fill="none">
+               ${[0, 60, 120].map(a => `<g transform="rotate(${a} 32 32)"><path d="M32 6 L32 58"/><path d="M26 12 L32 18 L38 12"/><path d="M26 52 L32 46 L38 52"/></g>`).join('')}
+               </g><circle cx="32" cy="32" r="4" fill="${B}"/>`),
+  };
+})();
+// 🎨 Card colours — classic Christmas palette (defined first so saved cards can use it right away)
+const CARD_COLORS = {
+  red:    { bg: '#A3262A', fg: '#fbe9e7', light: '#ff5a52', h: 2 },
+  green:  { bg: '#2F5D3A', fg: '#e6f2e6', light: '#5fc27a', h: 135 },
+  gold:   { bg: '#C9A227', fg: '#3b2f10', light: '#ffd24a', h: 45 },
+  navy:   { bg: '#23395B', fg: '#e3ebf7', light: '#6f9cff', h: 218 },
+  silver: { bg: '#C0C4C8', fg: '#2c3036', light: '#f2f5f8', h: 45 },
+};
 /* =====================================================
    0. 基本元素
    ===================================================== */
@@ -426,13 +787,92 @@ function applyLight(pct, rgb) {
                : (ai.model && ai.glow !== null) ? ai.glow
                : 0.1;
   glowNow += (target - glowNow) * 0.08;
-  root.style.setProperty('--glow', glowNow.toFixed(3));
+  // Human + AI: if the participant told us how the light feels, it counts half
+  // 人 + AI：参与者选了自己的感觉时，感觉占一半，AI（或滑块）占一半
+  glowShown = human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel);
+  root.style.setProperty('--glow', glowShown.toFixed(3));
 
   document.getElementById('sBright').textContent = pct.toFixed(1) + '%';
   document.getElementById('sLevel').textContent  = LEVELS[i].en + ' / ' + LEVELS[i].zh;
   document.getElementById('sRgb').textContent    = rgb ? rgb.map(Math.round).join(' · ') : '—';
   document.getElementById('sGlow').textContent   = Math.round(glowNow * 100) + '%';
 }
+
+// --- 📱 Live window view (second camera, e.g. iPhone via Continuity Camera) ---
+// The Mac camera keeps facing the participant (sunlight + gestures);
+// the phone films the pine trees outside and replaces the illustration.
+// If the phone disconnects, the illustration comes back by itself.
+const liveBg = document.getElementById('liveBg');
+const liveSel = document.getElementById('liveCam');
+const liveInfo = document.getElementById('liveInfo');
+let liveStream = null, lastLive = '';
+try { lastLive = localStorage.getItem('liveCamLabel') || ''; } catch (e) {}
+async function videoInputs() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }
+  catch (e) { return []; }
+}
+const isPhone = d => /iphone|ipad|continuity|camo|droidcam|epoccam|phone/i.test(d.label);
+// the participant camera: built-in first, never the camera chosen for the window view
+async function faceCameraId() {
+  const cams = await videoInputs();
+  if (!cams.length || !cams[0].label) return null;            // no permission yet → browser default
+  const notLive = cams.filter(d => d.label !== liveSel.value && d.label !== lastLive);
+  const built = notLive.find(d => /facetime|built-in|内建|integrated/i.test(d.label)) || notLive.find(d => !isPhone(d));
+  return (built || notLive[0] || cams[0]).deviceId;
+}
+async function refreshLiveCams() {
+  const cams = await videoInputs();
+  const keep = liveSel.value || lastLive;
+  liveSel.innerHTML = '<option value="">Illustration / 插画（no live view / 不用实时画面）</option>' +
+    cams.filter(d => d.label).map(d => '<option>' + d.label.replace(/</g, '') + '</option>').join('');
+  if ([...liveSel.options].some(o => o.value === keep)) liveSel.value = keep;
+  // the phone (re)appeared and it was the chosen view → turn the live view back on
+  if (!liveStream && lastLive && liveSel.value === lastLive) startLive(lastLive);
+}
+function stopLive(msg) {
+  if (liveStream) liveStream.getTracks().forEach(t => t.stop());
+  liveStream = null; liveBg.srcObject = null;
+  scene.classList.remove('live');
+  liveInfo.textContent = msg || 'Showing the illustration / 正在显示插画';
+}
+async function startLive(label) {
+  stopLive();
+  if (!label) return;
+  const cam = (await videoInputs()).find(d => d.label === label);
+  if (!cam) { liveInfo.textContent = 'Camera not found — showing the illustration / 找不到这个摄像头，先显示插画'; return; }
+  try {
+    liveStream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: cam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    liveBg.srcObject = liveStream;
+    scene.classList.add('live');
+    liveInfo.textContent = '● Live: ' + label + ' / 实时画面中';
+    liveStream.getVideoTracks()[0].addEventListener('ended', () =>
+      stopLive('Phone disconnected — back to the illustration / 手机断开了，已回到插画'));
+  } catch (e) {
+    stopLive('Could not open ' + label + ' (' + e.name + ') — showing the illustration / 打不开，先显示插画');
+  }
+}
+liveSel.onchange = async () => {
+  lastLive = liveSel.value;
+  try { localStorage.setItem('liveCamLabel', lastLive); } catch (e) {}
+  // if the participant camera happened to open the phone, move it back to the built-in camera
+  const ft = video.srcObject && video.srcObject.getVideoTracks()[0];
+  if (lastLive && ft && ft.label === lastLive) { ft.stop(); camOn = false; await startCamera(); }
+  startLive(lastLive);
+};
+navigator.mediaDevices && navigator.mediaDevices.addEventListener &&
+  navigator.mediaDevices.addEventListener('devicechange', refreshLiveCams);
+// V = switch between live view and illustration
+document.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (typing || e.metaKey || e.ctrlKey || e.code !== 'KeyV') return;
+  if (liveStream) { stopLive(); }
+  else {
+    const phone = [...liveSel.options].map(o => o.value).find(v => v && (v === lastLive || /iphone|phone|camo|droidcam/i.test(v)));
+    if (phone) { liveSel.value = phone; liveSel.onchange(); }
+    else liveInfo.textContent = 'No phone camera found / 没有找到手机摄像头';
+  }
+});
 
 // --- 摄像头 ---
 const video = document.getElementById('video');
@@ -443,26 +883,48 @@ let camOn = false, smooth = null;
 async function startCamera() {
   if (camOn) return true;
   try {
+    const faceId = await faceCameraId();
     video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+      video: Object.assign({ width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+                           faceId ? { deviceId: { exact: faceId } } : {}),
       audio: false,
     });
+    refreshLiveCams();
     document.getElementById('camPh').style.display = 'none';
     document.getElementById('camFloat').classList.add('on');
+    document.getElementById('camOff').classList.remove('show');
     camOn = true;
     return true;
   } catch (e) {
+    const why = document.getElementById('camOffWhy');
+    why.textContent = e.name === 'NotAllowedError'
+      ? 'Blocked — click 🔒 / camera icon in the address bar → Allow, then reload / 已被阻止：点地址栏左边的图标 → 摄像头选“允许”，再刷新'
+      : e.name === 'NotReadableError'
+      ? 'Camera is busy — close Zoom / FaceTime / other tabs / 摄像头被占用：请关闭 Zoom、FaceTime 或其他标签页'
+      : e.name === 'NotFoundError'
+      ? 'No camera found / 找不到摄像头'
+      : 'Click to try again / 点这里重试（' + e.name + '）';
+    document.getElementById('camOff').classList.add('show');
     document.getElementById('camPh').innerHTML =
       'Cannot open camera / 无法打开摄像头<br>' + e.name;
     return false;
   }
 }
 document.getElementById('camBtn').onclick = startCamera;
+// Visible fallback: if the camera is not running a few seconds after loading, show the button
+document.getElementById('camOff').onclick = async () => {
+  if (ai.model) { const ok = await startCamera(); if (ok && !ai.timer) ai.timer = setInterval(aiPredict, 300); }
+  else document.getElementById('tmLoad').click();
+  setTimeout(autoGesture, 1500);
+};
+setTimeout(() => { if (!camOn) document.getElementById('camOff').classList.add('show'); }, 6000);
 
 const manual = document.getElementById('manual');
 const slider = document.getElementById('slider');
 manual.onchange = () => { slider.disabled = !manual.checked; };
 
+var glowShown = 0.1;
+const human = { feel: null, asked: false };   // feel: 0 / 0.5 / 1 = no / a little / strong sun
 function lightLoop() {
   if (manual.checked) {
     applyLight(+slider.value, null);
@@ -574,6 +1036,123 @@ async function startRec(cls) {
   rec = { cls, until: performance.now() + 3000, sum: [0, 0, 0, 0], n: 0 };
 }
 document.getElementById('calNat').onclick = () => startRec('natural');
+
+/* ---------- 💡 Light check pop-up ----------
+   Compares the camera's light now with two references:
+     warm indoor lamp (orange, weaker) and sunlight (whiter, much stronger).
+   References come from on-site recordings (📌 buttons); until then, sample values are used. */
+const LP_DEFAULT = {                    // [brightness 0~1, red share, blue share, contrast]
+  indoor:  [0.42, 0.40, 0.24, 0.2],     // warm indoor lamp (~3000 K): orange-yellow and weaker
+  natural: [0.74, 0.365, 0.285, 0.25],  // sunlight (~5000 K): whiter, much stronger
+};
+const lightPop = document.getElementById('lightPop');
+function lpRef(k) { return cal[k] || LP_DEFAULT[k]; }
+function lpColor(f) {                   // colour from the red/blue share, shown at a fixed lightness
+  const r = f[1], b = f[2], g = Math.max(0, 1 - r - b);
+  const m = Math.max(r, g, b) || 1;
+  return 'rgb(' + [r, g, b].map(v => Math.round(v / m * 240)).join(',') + ')';
+}
+// Colour of the light for the card: cool white → pale gold (sunlight) → orange (lamp)
+function lightColor(f) {
+  const stops = [[0, [223, 232, 246]], [0.45, [255, 243, 207]], [0.7, [255, 211, 110]], [1, [255, 148, 64]]];
+  const w = lpWarm(f);
+  for (let i = 1; i < stops.length; i++) {
+    if (w <= stops[i][0]) {
+      const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = (w - a) / (b - a);
+      return 'rgb(' + ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(',') + ')';
+    }
+  }
+  return 'rgb(255,148,64)';
+}
+function lpWarm(f) {                    // 0 = cool/blue … 1 = warm/golden
+  return Math.min(1, Math.max(0, ((f[1] - f[2]) + 0.12) / 0.3));
+}
+function lpSet(id, pct) {
+  document.getElementById(id).style.width = Math.round(pct) + '%';
+  document.getElementById(id + 'V').textContent = Math.round(pct) + '%';
+}
+function lpUpdate() {
+  if (!lightPop.classList.contains('open')) return;
+  const fi = lpRef('indoor'), fs = lpRef('natural');
+  lpSet('lpBi', fi[0] * 100); lpSet('lpBs', fs[0] * 100);
+  document.getElementById('lpCi').style.background = lpColor(fi);
+  document.getElementById('lpCs').style.background = lpColor(fs);
+  document.getElementById('lpMi').style.left = (lpWarm(fi) * 100) + '%';
+  document.getElementById('lpMs').style.left = (lpWarm(fs) * 100) + '%';
+  const v = document.getElementById('lpVerdict');
+  if (!feat) {
+    lpSet('lpBn', 0);
+    v.textContent = 'Starting the camera… / 正在打开摄像头…';
+    return;
+  }
+  lpSet('lpBn', feat[0] * 100);
+  document.getElementById('lpCn').style.background = lpColor(feat);
+  document.getElementById('lpMn').style.left = (lpWarm(feat) * 100) + '%';
+  // which reference is closer? (AI decides if it is running)
+  let sunny, how;
+  if (ai.model && ai.glow !== null) {
+    const p = (ai.glow - 0.05) / 0.95;
+    sunny = p >= 0.5; how = '🤖 AI: ' + Math.round(p * 100) + '% sunlight / 阳光';
+  } else {
+    const dI = distance(feat, fi), dS = distance(feat, fs);
+    sunny = dS < dI; how = '📷 camera colour & brightness / 摄像头的颜色和亮度';
+  }
+  v.innerHTML = sunny
+    ? '☀️ <b>Your light is closer to sunlight</b> — your wish will glow.<br>☀️ <b>你的光更接近阳光</b>，愿望会发光。<br><small style="color:#8a8f99">' + how + '</small>'
+    : '💡 <b>Your light is closer to indoor light</b> — your wish waits for the sun.<br>💡 <b>你的光更接近室内光</b>，愿望在等待阳光。<br><small style="color:#8a8f99">' + how + '</small>';
+}
+function lpNote() {
+  const s = k => cal[k] ? '✓ recorded here / 现场记录' : 'sample value / 示例值';
+  document.getElementById('lpNote').textContent = '💡 ' + s('indoor') + ' · ☀️ ' + s('natural');
+}
+async function openLightPop(asking) {
+  lightPop.querySelector('.lp').classList.toggle('asking', !!asking);
+  lightPop.classList.add('open'); lpNote(); lpUpdate(); lpFeelUI();
+  await startCamera();
+}
+function closeLightPop() {
+  const wasAsking = lightPop.querySelector('.lp').classList.contains('asking');
+  lightPop.classList.remove('open');
+  lightPop.querySelector('.lp').classList.remove('asking');
+  if (wasAsking && !pending) human.asked = false;     // closed without hanging → ask again next time
+}
+const FEEL_TXT = { 0: '☁️ no sun / 没有阳光', 0.5: '🌤 a little sun / 有一点阳光', 1: '☀️ strong sun / 阳光很强' };
+function lpFeelUI() {
+  document.querySelectorAll('#lpFeel button').forEach(b =>
+    b.classList.toggle('on', human.feel !== null && +b.dataset.feel === human.feel));
+  const vs = document.getElementById('lpVs');
+  if (human.feel === null) {
+    vs.innerHTML = 'The AI looks, you feel — your wish\'s light is decided by both of you.<br>AI 负责看，你负责感觉，愿望的光由你们一起决定。';
+    return;
+  }
+  const aiP = Math.max(0, Math.min(1, (glowNow - 0.05) / 0.95));
+  const diff = Math.abs(aiP - human.feel);
+  vs.innerHTML = '🤖 AI: ' + Math.round(aiP * 100) + '% sun / 阳光 &nbsp;·&nbsp; 🙂 You / 你：' + FEEL_TXT[human.feel] + '<br>'
+    + (diff >= 0.5
+      ? '🤔 <b>AI and you disagree</b> — your feeling counts too. / <b>AI 和你的感觉不一样</b>，你的感觉也算数。'
+      : '🤝 AI and you mostly agree. / AI 和你的感觉差不多。');
+}
+document.querySelectorAll('#lpFeel button').forEach(b => b.onclick = () => {
+  human.feel = +b.dataset.feel; lpFeelUI();
+});
+document.getElementById('lpGo').onclick = () => { closeLightPop(); human.asked = true; startPlacing(); };
+document.getElementById('lpSkip').onclick = () => { human.feel = null; closeLightPop(); human.asked = true; startPlacing(); };
+setInterval(() => { if (lightPop.classList.contains('open') && human.feel !== null) lpFeelUI(); }, 1000);
+document.getElementById('lightBtn').onclick = () => openLightPop(false);
+document.getElementById('lpClose').onclick = closeLightPop;
+lightPop.onclick = e => { if (e.target === lightPop) closeLightPop(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeLightPop();
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && !['range', 'checkbox'].includes(document.activeElement.type);
+  if (!typing && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyL') lightPop.classList.contains('open') ? closeLightPop() : openLightPop(false);
+});
+setInterval(lpUpdate, 250);
+document.getElementById('lpSaveIn').onclick  = () => { startRec('indoor');  lpNoteAfterRec('indoor'); };
+document.getElementById('lpSaveSun').onclick = () => { startRec('natural'); lpNoteAfterRec('natural'); };
+function lpNoteAfterRec(k) {
+  document.getElementById('lpNote').textContent = 'Recording 3 s… keep still / 记录 3 秒，请保持不动…';
+  setTimeout(lpNote, 3300);
+}
 document.getElementById('calInd').onclick = () => startRec('indoor');
 document.getElementById('calReset').onclick = () => {
   cal = { natural: null, indoor: null };
@@ -676,6 +1255,12 @@ document.getElementById('tmOff').onclick = () => {
 
 async function aiPredict() {
   if (!ai.model || ai.busy || !camOn || video.readyState < 2) return;
+  // The AI and the hand tracker share the computer's graphics chip.
+  // With gestures on, check the light less often (every 1.5 s) so the hand cursor stays smooth.
+  // 手势开着时，AI 每 1.5 秒判断一次（光线变化很慢），把算力留给手势
+  const gap = gestureOn ? 1500 : 300, nowT = performance.now();
+  if (nowT - (ai.lastRun || 0) < gap) return;
+  ai.lastRun = nowT;
   ai.busy = true;
   try {
     // Teachable Machine 网页摄像头默认是镜像的，所以这里也用镜像（第二个参数 true）
@@ -688,7 +1273,10 @@ async function aiPredict() {
     ai.label = top.className + ' ' + Math.round(top.probability * 100) + '%';
     // 没有人：保持当前亮度不变；有人：阳光概率 → 卡片发光 0.2 ~ 1
     if (!nobody) {
-      ai.glow = 0.05 + 0.95 * pSun;
+      // Card glow = AI (is the sun on your face?) × sensor (how strong is the sun outside?)
+      // 卡片亮度 = AI 判断的阳光概率 × 传感器测到的窗外阳光强度（没接传感器时只用 AI）
+      const strength = sensor.level === null ? 1 : sensor.level;
+      ai.glow = 0.05 + 0.95 * pSun * strength;
       root.style.setProperty('--hue', (45 - 10 * pSun).toFixed(1));   // 阳光越强越暖
     }
     document.getElementById('tmBars').innerHTML = preds.map(p =>
@@ -696,6 +1284,107 @@ async function aiPredict() {
   } catch (e) { console.error(e); }
   ai.busy = false;
 }
+
+/* =====================================================
+   1c-2. Arduino 窗边光线传感器（Web Serial，只在 Chrome / Edge 可用）
+   -----------------------------------------------------
+   Arduino 每 0.5 秒发一行：
+     LUX:12345.6  ← BH1750 / GY-302（真实 lux）
+     RAW:734      ← CdS 光敏电阻模块（0~1023 相对亮度）
+   换算成 0~1 的「阳光强度」：
+     ≤ 500 lux（室内灯）→ 0     ≥ 30000 lux（直射阳光）→ 1，中间按对数变化
+   ===================================================== */
+const sensor = { port: null, reader: null, level: null, lux: null, last: 0 };
+const LUX_LOW = 500, LUX_HIGH = 30000;
+const sensorStatus = document.getElementById('sensorStatus');
+
+function luxToLevel(lux) {
+  const t = (Math.log10(Math.max(lux, 1)) - Math.log10(LUX_LOW)) / (Math.log10(LUX_HIGH) - Math.log10(LUX_LOW));
+  return Math.min(1, Math.max(0, t));
+}
+function handleSensorLine(line) {
+  line = line.trim();
+  let lvl = null;
+  if (line.startsWith('LUX:')) {
+    const lux = parseFloat(line.slice(4));
+    if (isNaN(lux)) return;
+    sensor.lux = lux; lvl = luxToLevel(lux);
+    document.getElementById('sLux').textContent = Math.round(lux).toLocaleString() + ' lux';
+  } else if (line.startsWith('RAW:')) {
+    const raw = parseInt(line.slice(4), 10);
+    if (isNaN(raw)) return;
+    lvl = Math.min(1, Math.max(0, (raw - 300) / (950 - 300)));   // rough range for CdS modules
+    document.getElementById('sLux').textContent = raw + ' / 1023';
+  } else if (line.startsWith('ERR:')) {
+    sensorStatus.textContent = '⚠️ ' + line.slice(4);
+    return;
+  } else return;
+  // smooth a little so clouds passing don't make the number jump
+  sensor.level = sensor.level === null ? lvl : sensor.level * 0.7 + lvl * 0.3;
+  sensor.last = Date.now();
+  document.getElementById('sLuxPct').textContent = Math.round(sensor.level * 100) + '%';
+  sensorStatus.textContent = 'Connected / 已连接 · AI × sensor / AI × 传感器';
+}
+
+async function openSensor(port) {
+  try {
+    await port.open({ baudRate: 9600 });
+  } catch (e) {
+    sensorStatus.textContent = 'Cannot open — close the Arduino Serial Monitor / 打不开：请关闭 Arduino 串口监视器';
+    return;
+  }
+  sensor.port = port;
+  sensorStatus.textContent = 'Waiting for data… / 等待数据…';
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(() => {});
+  sensor.reader = decoder.readable.getReader();
+  let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await sensor.reader.read();
+      if (done) break;
+      buf += value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      lines.forEach(handleSensorLine);
+    }
+  } catch (e) { /* unplugged */ }
+  closeSensor('Disconnected / 已断开 — using AI only / 只用 AI');
+}
+async function closeSensor(msg) {
+  try { if (sensor.reader) await sensor.reader.cancel(); } catch (e) {}
+  try { if (sensor.port) await sensor.port.close(); } catch (e) {}
+  sensor.port = null; sensor.reader = null; sensor.level = null;
+  document.getElementById('sLux').textContent = '--';
+  document.getElementById('sLuxPct').textContent = '--';
+  sensorStatus.textContent = msg || 'Not connected — using AI only / 未连接，只用 AI';
+}
+
+document.getElementById('sensorBtn').onclick = async () => {
+  if (!('serial' in navigator)) {
+    sensorStatus.textContent = 'Please use Chrome / 请用 Chrome 打开（这个浏览器不支持）';
+    return;
+  }
+  if (sensor.port) return;
+  try {
+    const port = await navigator.serial.requestPort();   // Chrome shows a list → choose the Arduino
+    openSensor(port);
+  } catch (e) { /* user cancelled */ }
+};
+document.getElementById('sensorOff').onclick = () => closeSensor();
+
+// Presentation: reconnect automatically to an Arduino this browser was already allowed to use
+if ('serial' in navigator) {
+  navigator.serial.getPorts().then(ports => { if (ports[0] && !sensor.port) openSensor(ports[0]); });
+  navigator.serial.addEventListener('connect', e => { if (!sensor.port) openSensor(e.target); });
+}
+// If no data arrives for 5 s, ignore the sensor (fall back to AI only)
+setInterval(() => {
+  if (sensor.port && sensor.level !== null && Date.now() - sensor.last > 5000) {
+    sensor.level = null;
+    sensorStatus.textContent = 'No data for 5 s — using AI only / 5 秒没有数据，暂时只用 AI';
+  }
+}, 1000);
 
 /* =====================================================
    1d. 真实天气（首尔）→ 背景天空 + 提示语
@@ -772,10 +1461,13 @@ function renderWeather() {
 
   // 提示语：没有阳光时告诉参与者「愿望在等待阳光」
   const msg = document.getElementById('weatherMsg');
-  if (!weatherNow) { msg.classList.remove('show'); return; }
-  const w = WEATHER_TYPES[type];
+  const xmasNow = typeof xmasOn !== 'undefined' && xmasOn;
+  if (!weatherNow && !xmasNow) { msg.classList.remove('show'); return; }
+  const w = WEATHER_TYPES[type] || WEATHER_TYPES.clear;
   let line;
-  if (night) {
+  if (xmasNow) {
+    line = 'Merry Christmas from Seoul 🎄 — tonight every wish is a light on the tree<br><small>圣诞快乐！今晚每个愿望都是树上的一盏灯</small>';
+  } else if (night) {
     line = 'Night in Seoul — wishes are waiting for tomorrow\'s sun 🌙<br><small>首尔的夜晚，愿望在等待明天的阳光</small>';
   } else if (type === 'clear') {
     line = 'Seoul · Clear ☀️ — let the sun light up your wish<br><small>首尔 · 晴，让阳光点亮你的愿望</small>';
@@ -864,6 +1556,7 @@ let currentPhase = null;
 function updateTime() {
   const t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }).format(new Date());
   const phase = timeMode.value === 'auto' ? phaseNow() : timeMode.value;
+  updateXmas(phase);
   document.getElementById('clock').textContent = 'KST ' + t + ' · ' + phase;
   if (phase === currentPhase) return;
   currentPhase = phase;
@@ -873,6 +1566,61 @@ function updateTime() {
   renderWeather();                         // 叠加真实天气
 }
 timeMode.onchange = () => { currentPhase = null; updateTime(); };
+
+// 🎄 Christmas night (Dec 25, KST) → cards turn into ornament balls
+let xmasOn = false;
+function isChristmasKST() {
+  const d = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' }).format(new Date());
+  return d === '12/25';
+}
+function updateXmas(phase) {
+  const on = document.getElementById('xmasPreview').checked || (isChristmasKST() && phase === 'night');
+  if (on === xmasOn) return;
+  xmasOn = on;
+  document.getElementById('scene').classList.toggle('xmas', on);
+  renderWeather();
+}
+// Christmas style chooser (saved in this browser)
+const xmasStyle = document.getElementById('xmasStyle');
+try { xmasStyle.value = localStorage.getItem('xmasStyle') || 'lantern'; } catch (e) {}
+function applyXmasStyle() {
+  const sc = document.getElementById('scene');
+  sc.classList.remove('st-lantern', 'st-bulb', 'st-star');
+  sc.classList.add('st-' + xmasStyle.value);
+  try { localStorage.setItem('xmasStyle', xmasStyle.value); } catch (e) {}
+}
+xmasStyle.onchange = applyXmasStyle;
+applyXmasStyle();
+
+// String lights draped over the pine trees (lantern style)
+(function buildFairyLights() {
+  const g = document.getElementById('fairyLights');
+  const NS = 'http://www.w3.org/2000/svg';
+  const COLORS = ['#ffd98a', '#ff9f7a', '#ffe9c4', '#b9dc8f', '#a9cdf0'];
+  // [x1, y1, x2, y2, sag] in the 2000×1126 picture
+  const strings = [[600, 420, 1080, 400, 70], [620, 560, 1060, 540, 55], [60, 580, 600, 570, 60],
+                   [1260, 420, 1700, 400, 70], [1600, 250, 1990, 260, 60], [1180, 545, 1560, 530, 50]];
+  strings.forEach(([x1, y1, x2, y2, sag], si) => {
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2 + sag * 2;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`);
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'rgba(30,35,28,0.7)'); path.setAttribute('stroke-width', '2.5');
+    g.appendChild(path);
+    const n = Math.round(Math.abs(x2 - x1) / 38);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * cx + t * t * x2;
+      const y = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * cy + t * t * y2;
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', (y + 6).toFixed(1)); c.setAttribute('r', '6');
+      c.setAttribute('fill', COLORS[(i + si) % COLORS.length]);
+      c.style.filter = 'drop-shadow(0 0 6px ' + COLORS[(i + si) % COLORS.length] + ')';
+      c.style.animation = 'twinkle ' + (1.4 + Math.random()) + 's ease-in-out ' + (-Math.random() * 2).toFixed(2) + 's infinite alternate';
+      g.appendChild(c);
+    }
+  });
+})();
+document.getElementById('xmasPreview').onchange = () => updateTime();
 updateTime();
 setInterval(updateTime, 30000);
 
@@ -882,6 +1630,12 @@ setInterval(updateTime, 30000);
    ===================================================== */
 let wishes = [];
 try { wishes = JSON.parse(localStorage.getItem('wishes') || '[]'); } catch (e) {}
+// ☀ light sent by others: each one makes the card a little brighter
+const LIGHT_STEP = 0.08;
+function cardGlow(w) {
+  const base = (typeof w.glow === 'number') ? w.glow : 0.1;    // 旧卡没有记录 → 当作没阳光
+  return Math.min(1, base + (w.lights || 0) * LIGHT_STEP);
+}
 function save() { try { localStorage.setItem('wishes', JSON.stringify(wishes)); } catch (e) {} }
 
 function makeCard(w, ghost) {
@@ -892,13 +1646,15 @@ function makeCard(w, ghost) {
   const front = document.createElement('div'); front.className = 'face front';
   const back  = document.createElement('div'); back.className  = 'face back';
   front.textContent = w.name || 'Anonymous / 匿名';
-  back.textContent  = w.text;
+  back.textContent  = w.secret
+    ? '🔒 A secret wish — only the sun knows. / 秘密愿望，只有阳光知道。'
+    : w.text;
   inner.append(front, back); el.appendChild(inner);
 
   // 每张卡的亮度 = 挂上那一刻的光（之后不再随现场光线变化）
   // 预览中的卡（ghost）跟着现在的光走，让参与者看到「此刻的光」
   if (!ghost) {
-    const g = (typeof w.glow === 'number') ? w.glow : 0.1;    // 旧卡没有记录 → 当作没阳光
+    const g = cardGlow(w);    // sunlight when hung + light others sent
     el.style.setProperty('--glow', g);
     if (typeof w.hue === 'number') el.style.setProperty('--hue', w.hue);
     // 背面下方的小字：写下的时间和当时的阳光
@@ -906,9 +1662,33 @@ function makeCard(w, ghost) {
       const meta = document.createElement('div');
       meta.className = 'meta';
       const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(w.t));
-      meta.textContent = time + (g >= 0.5 ? ' ☀️' : '');
+      const FEEL = { 0: '☁️', 0.5: '🌤', 1: '☀️' };
+      if (w.light) {
+        const dot = document.createElement('span');
+        dot.className = 'lightdot'; dot.style.setProperty('--lc', w.light);
+        dot.title = 'The light when this wish was written / 写下愿望那一刻的光';
+        meta.appendChild(dot);
+      }
+      meta.appendChild(document.createTextNode(time + (g >= 0.5 ? ' ☀' : '')));
       back.appendChild(meta);
     }
+  }
+  // Christmas bulb / star (hidden on other days): a small light + the nickname
+  const orn = document.createElement('div'); orn.className = 'orn';
+  orn.innerHTML = '<div class="shape"></div><div class="nm"></div>';
+  orn.querySelector('.nm').textContent = w.name || '';
+  if (SHAPES[w.shape]) { el.classList.add('shaped'); orn.querySelector('.shape').innerHTML = SHAPES[w.shape]; }
+  orn.querySelector('.shape').style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
+  el.appendChild(orn);
+  const BULB = ['#ffd98a', '#ff9f7a', '#ffe9c4', '#b9dc8f', '#a9cdf0'];   // warm white, amber, coral, soft green, soft blue
+  el.style.setProperty('--bulb', BULB[Math.abs(Math.floor((w.t || w.x * 997) / 1000)) % BULB.length]);
+  // Chosen colour: card paper + its Christmas light (glow still comes from sunlight)
+  const C = CARD_COLORS[w.color];
+  if (C) {
+    el.classList.add('colored');
+    el.style.setProperty('--cc', C.bg);      // card paper
+    el.style.setProperty('--ct', C.fg);      // text
+    el.style.setProperty('--bulb', C.light); // its light on Christmas night
   }
   el.style.left = w.x + '%';
   el.style.top  = w.y + '%';
@@ -917,6 +1697,7 @@ function makeCard(w, ghost) {
   return el;
 }
 function render() {
+  if (window.zoomSrc) { zoomSrc = null; const z = document.getElementById('zoom'); z.className = ''; z.querySelectorAll('.card').forEach(c => c.remove()); }
   cardsEl.innerHTML = '';
   wishes.forEach((w, i) => { makeCard(w).dataset.index = i; });
   renderList();
@@ -937,11 +1718,11 @@ function renderList() {
     const g = typeof w.glow === 'number' ? w.glow : 0.1;
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = g >= 0.5 ? '#f2c14e' : '#6b6f78';      // 黄点 = 阳光下写的
+    dot.style.background = w.light || (g >= 0.5 ? '#f2c14e' : '#6b6f78');   // the light's colour (or yellow = sunlight)
     const txt = document.createElement('div');
     txt.className = 'txt';
     const b = document.createElement('b'); b.textContent = w.name || 'Anonymous / 匿名';
-    const s = document.createElement('span'); s.textContent = ' · ' + w.text + (w.t ? ' · ' + fmt.format(new Date(w.t)) : '');
+    const s = document.createElement('span'); s.textContent = ' · ' + (w.secret ? '🔒 secret / 保密' : w.text) + (w.t ? ' · ' + fmt.format(new Date(w.t)) : '');
     txt.append(b, s);
     const del = document.createElement('button');
     del.textContent = '✕ Delete / 删除';
@@ -962,15 +1743,42 @@ let pending = null, ghostEl = null;
 const wishText = document.getElementById('wishText');
 
 const nickText = document.getElementById('nickText');
+// 🎨 card colour picker — classic Christmas palette (cream = plain paper)
+let chosenColor = null;     // (colour choice retired; kept so older cards still work)
+let chosenShape = null;     // 🎄 Christmas shape chosen when hanging
+function setShape(v) {
+  chosenShape = SHAPES[v] ? v : null;
+  document.querySelectorAll('#shapes button').forEach(b => b.classList.toggle('on', (b.dataset.s || null) === chosenShape));
+}
+document.querySelectorAll('#shapes button').forEach(b => {
+  if (SHAPES[b.dataset.s]) b.innerHTML = SHAPES[b.dataset.s];
+  b.onclick = () => setShape(b.dataset.s);
+});
+function setColor(c) {
+  chosenColor = CARD_COLORS[c] ? c : null;
+  document.querySelectorAll('#colors button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.c || null) === chosenColor));
+  if (ghostEl && pending) {                        // update the preview card while placing
+    pending.color = chosenColor;
+    const x = ghostEl.style.left, y = ghostEl.style.top;
+    ghostEl.remove(); ghostEl = makeCard({ ...pending, x: 0, y: 0 }, true);
+    ghostEl.style.left = x; ghostEl.style.top = y;
+  }
+}
+document.querySelectorAll('#colors button').forEach(b => b.onclick = () => setColor(b.dataset.c));
+
 function startPlacing() {
   const text = wishText.value.trim();
   const name = nickText.value.trim();
   if (!name) { nickText.focus(); nickText.placeholder = 'Nickname first / 先写昵称'; return; }
   if (!text) { wishText.focus(); return; }
+  // First ask the participant how the light feels (once per wish)
+  // 先弹出光线对比，问参与者自己的感觉
+  if (!human.asked) { human.asked = true; openLightPop(true); return; }
   if (ghostEl) ghostEl.remove();
-  pending = { name, text };
+  pending = { name, text, secret: document.getElementById('secretWish').checked, color: chosenColor, shape: chosenShape };
   scene.classList.add('placing');
-  ghostEl = makeCard({ name, text, x: 50, y: 40 }, true);
+  ghostEl = makeCard({ name, text, x: 50, y: 40, color: chosenColor }, true);
   wishText.blur();
 }
 // 昵称框按回车 → 跳到愿望框
@@ -1020,8 +1828,17 @@ function tryHang(cx, cy) {
   const p = freeSpot(scenePct(cx, cy));
   // 记录挂上这一刻的光：发光强度和色调
   const hueAt = parseFloat(getComputedStyle(root).getPropertyValue('--hue')) || 45;
-  wishes.push({ name: pending.name, text: pending.text, x: p.x, y: p.y, t: Date.now(),
-                glow: +glowNow.toFixed(3), hue: +hueAt.toFixed(1) });
+  // 🔒 Secret wish: the text is NOT saved anywhere — only the nickname and the light remain
+  wishes.push({ name: pending.name, text: pending.secret ? '' : pending.text, secret: !!pending.secret,
+                x: p.x, y: p.y, t: Date.now(),
+                glow: +(human.feel === null ? glowNow : 0.5 * glowNow + 0.5 * (0.05 + 0.95 * human.feel)).toFixed(3),
+                hue: +hueAt.toFixed(1),
+                ai: +glowNow.toFixed(3), feel: human.feel,
+                light: feat ? lightColor(feat) : null, color: pending.color, shape: pending.shape });   // colour of the light at that moment (no photo)
+  human.feel = null; human.asked = false; lpFeelUI();   // next participant starts fresh
+  playHangChime(wishes[wishes.length - 1].glow);
+  setShape(null);                                  // next participant chooses again
+  document.getElementById('secretWish').checked = false;
   save();
   pending = null; ghostEl = null;
   scene.classList.remove('placing');
@@ -1042,19 +1859,116 @@ function cardAt(cx, cy) {
   return null;
 }
 let flipTimer = null;
-function flipCard(el) {
-  const show = !el.classList.contains('flipped');
-  cardsEl.querySelectorAll('.card.flipped').forEach(c => c.classList.remove('flipped'));
+/* ---------- 🔔 Sounds (made in the browser, no sound files) ----------
+   Hang: a soft wind-chime. Wishes written in sunlight ring higher and brighter.
+   Flip: a short, quiet paper tick. */
+let audioCtx = null;
+function audio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+// any first click / key press unlocks sound (browsers require this)
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { try { audio(); } catch (e) {} }, { once: true }));
+function bell(freq, start, dur, vol) {
+  const ctx = audio(), t = ctx.currentTime + start;
+  [1, 2.76].forEach((mult, k) => {              // bell = base tone + a soft overtone
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq * mult;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * (k ? 0.25 : 1), t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * (k ? 0.5 : 1));
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+function playHangChime(glow) {
+  try {
+    const sunny = (glow || 0) >= 0.5;
+    // pentatonic notes; sunny wishes use a higher, brighter set
+    const notes = sunny ? [784, 988, 1175, 1568] : [523, 659, 784];
+    notes.forEach((f, i) => bell(f, i * 0.12, sunny ? 2.2 : 1.6, sunny ? 0.16 : 0.12));
+  } catch (e) {}
+}
+function playFlipSound() {
+  try { bell(1319, 0, 0.35, 0.06); } catch (e) {}
+}
+
+// 🔍 open a card: it leaves the tree, grows in the middle of the window, then flips to show the wish
+const zoomEl = document.getElementById('zoom');
+var zoomSrc = null;
+function closeZoom() {
   clearTimeout(flipTimer);
-  if (show) {
-    el.classList.add('flipped');
-    flipTimer = setTimeout(() => el.classList.remove('flipped'), 8000);   // 8 秒后自动翻回正面
+  if (!zoomSrc) return;
+  const src = zoomSrc, big = zoomEl.querySelector('.card.zoomed');
+  zoomSrc = null;
+  if (big) {
+    big.classList.remove('flipped');
+    const a = src.getBoundingClientRect(), b = big.getBoundingClientRect();
+    const k = a.width / b.width;
+    big.animate([{ transform: 'none' },
+      { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px) scale(${k})` }],
+      { duration: 450, delay: 250, easing: 'ease-in', fill: 'forwards' });
   }
+  zoomEl.classList.remove('on');
+  setTimeout(() => { if (big) big.remove(); src.classList.remove('away'); if (!zoomSrc) zoomEl.classList.remove('show'); }, 720);
+}
+const sendBtn = document.getElementById('sendLight');
+let lightSent = false;
+function updateSendBtn() {
+  const w = zoomSrc && wishes[zoomSrc.dataset.index];
+  const n = (w && w.lights) || 0;
+  sendBtn.classList.toggle('sent', lightSent);
+  sendBtn.innerHTML = (lightSent ? '✓ Light sent / 已送光' : '☀ Send light / 送一点光') +
+    (n ? '<span class="n">· ' + n + ' received / 收到 ' + n + ' 束光</span>' : '');
+}
+function sendLight() {
+  if (!zoomSrc || lightSent) return;
+  const w = wishes[zoomSrc.dataset.index];
+  if (!w) return;
+  w.lights = (w.lights || 0) + 1;
+  save();
+  lightSent = true;
+  const g = cardGlow(w);
+  zoomSrc.style.setProperty('--glow', g);
+  const big = zoomEl.querySelector('.card.zoomed');
+  if (big) { big.style.setProperty('--glow', g); big.classList.remove('lit'); void big.offsetWidth; big.classList.add('lit'); }
+  playHangChime(0.9);
+  updateSendBtn();
+  clearTimeout(flipTimer);
+  flipTimer = setTimeout(closeZoom, 6000);
+}
+sendBtn.addEventListener('click', e => { e.stopPropagation(); sendLight(); });
+function flipCard(el) {
+  if (zoomSrc) { const same = zoomSrc === el; closeZoom(); if (same) return; }
+  playFlipSound();
+  zoomSrc = el;
+  lightSent = false; updateSendBtn();
+  const big = el.cloneNode(true);
+  big.classList.remove('flipped');
+  big.classList.add('zoomed');
+  const from = document.createElement('div');                   // "— nickname" under the wish
+  from.className = 'from'; from.textContent = '— ' + big.querySelector('.front').textContent;
+  const back = big.querySelector('.back'); back.insertBefore(from, back.querySelector('.meta'));
+  zoomEl.querySelectorAll('.card.zoomed').forEach(c => c.remove());
+  zoomEl.prepend(big);
+  zoomEl.classList.add('show');
+  const a = el.getBoundingClientRect(), b = big.getBoundingClientRect();
+  const k = a.width / b.width;
+  el.classList.add('away');
+  requestAnimationFrame(() => zoomEl.classList.add('on'));
+  big.animate([
+    { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px) scale(${k})` },
+    { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  setTimeout(() => big.classList.add('flipped'), 550);          // then turn it over
+  clearTimeout(flipTimer);
+  flipTimer = setTimeout(closeZoom, 9000);                      // goes back to the tree after 9 s
 }
 
 scene.addEventListener('mousemove', e => moveGhost(e.clientX, e.clientY));
 scene.addEventListener('click', e => {
   if (pending) { tryHang(e.clientX, e.clientY); return; }
+  if (zoomSrc) { closeZoom(); return; }
   const c = cardAt(e.clientX, e.clientY);
   if (c) flipCard(c);
 });
@@ -1075,6 +1989,15 @@ let gestureOn = false, landmarker = null, loading = false;
 let lastVideoTime = -1, cur = null, pinching = false;
 
 function setStatus(t) { handStatus.textContent = 'Hand / 手：' + t; }
+
+// Gestures start automatically (no need to tick the box)
+// 手势自动开启，不用勾选
+function autoGesture() {
+  const g = document.getElementById('gesture');
+  if (!g.checked) g.checked = true;
+  g.dispatchEvent(new Event('change'));
+}
+window.addEventListener('load', () => setTimeout(autoGesture, 1500));
 
 document.getElementById('gesture').onchange = async e => {
   gestureOn = e.target.checked;
@@ -1229,6 +2152,7 @@ function handStep() {
       pinching = true;
       handCursor.classList.add('pinch');
       if (target) tryHang(target.x, target.y);
+      else if (zoomSrc) sendLight();           // 🤏 while a card is open = send it light
     }
   } else if (ratio > pinchOff()) {          // 松开
     pinching = false; pinchFrames = 0;
