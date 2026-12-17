@@ -42,6 +42,12 @@
   /* 📱 live window view from a phone camera; the illustration comes back when it stops */
   #liveBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
   .scene.live #liveBg { display: block; }
+  /* ✏️ developer edit mode: drag cards to move, scroll on a card to resize */
+  .scene.editing .card:not(.ghost) { pointer-events: auto; cursor: grab; animation: none; outline: 1px dashed rgba(255,255,255,0.7); outline-offset: 3px; }
+  .scene.editing .card.dragging { cursor: grabbing; outline-color: #f5c35a; z-index: 9; }
+  .edit-tag { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 15; display: none;
+    padding: 6px 14px; border-radius: 999px; background: rgba(245,195,90,0.95); color: #3b2a0c; font-size: 12px; font-weight: 700; pointer-events: none; max-width: 90%; text-align: center; }
+  .scene.editing .edit-tag { display: block; }
   #liveBg { transform: scale(var(--lz, 1)); transform-origin: var(--lx, 50%) var(--ly, 50%); }
   /* on a real photo: no sun = pale, see-through paper (not dark brown); sun = bright warm glow */
   .scene.live .card {
@@ -108,7 +114,7 @@
   #scene.xmas .card.shaped.flipped .orn { opacity: 0; }
   #scene.xmas .card.shaped .orn .shape {
     width: auto; height: auto; background: none; clip-path: none; box-shadow: none; border-radius: 0;
-    width: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1)); height: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1)); margin: 0 auto;
+    width: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1) * var(--ck, 1)); height: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1) * var(--ck, 1)); margin: 0 auto;
     filter: brightness(calc(0.85 + var(--glow) * 0.3));
   }
   #scene.xmas .card.shaped .orn .shape::before { display: none; }
@@ -185,9 +191,9 @@
   .card {
     /* 竖长的许愿签：顶部有小孔和挂绳；正面 = 昵称，背面 = 愿望 */
     position: absolute; transform: translate(-50%, 0);
-    width: calc(6.5% * var(--cardK, 1)); min-width: calc(56px * var(--cardK, 1));
+    width: calc(6.5% * var(--cardK, 1) * var(--ck, 1)); min-width: calc(56px * var(--cardK, 1) * var(--ck, 1));
     color: #4a3a22; border-radius: 3px 3px 6px 6px;
-    font-size: calc(clamp(9px, 0.85vw, 12px) * var(--cardK, 1)); line-height: 1.35; text-align: center;
+    font-size: calc(clamp(9px, 0.85vw, 12px) * var(--cardK, 1) * var(--ck, 1)); line-height: 1.35; text-align: center;
     word-break: break-word;
     perspective: 600px;
     scale: 1; transition: scale 0.4s;
@@ -217,7 +223,7 @@
   .card.flipped { scale: 1.7; z-index: 3; animation-play-state: paused; }
   .card .face {
     grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
-    min-height: calc(clamp(56px, 6vw, 84px) * var(--cardK, 1)); padding: 14px 5px 8px;
+    min-height: calc(clamp(56px, 6vw, 84px) * var(--cardK, 1) * var(--ck, 1)); padding: 14px 5px 8px;
     display: flex; align-items: center; justify-content: center;
     border-radius: inherit;
     /* 没阳光（glow≈0）：灰暗的旧纸；有阳光（glow≈1）：明亮温暖的纸 */
@@ -493,6 +499,7 @@
       </svg>
       <canvas id="fx"></canvas>
       <div class="weather-msg" id="weatherMsg"></div>
+      <div class="edit-tag">✏️ Edit: drag = move · scroll = size · double-click = reset / 拖动=移动 · 滚轮=大小 · 双击=还原</div>
       <div class="live-tag">LIVE · outside the window / 窗外实时</div>
       <div id="cards"></div>
       <div id="zoom">
@@ -659,6 +666,7 @@
       <div class="panel">
         <div class="label">Card size / 卡片大小 <span id="cardKVal"></span></div>
         <input type="range" id="cardK" min="0.5" max="1.6" step="0.05" value="1">
+        <label class="check"><input type="checkbox" id="editCards"> ✏️ Edit cards on the tree / 调整树上的卡片（drag = move, scroll = size / 拖动移动，滚轮调大小）</label>
       </div>
 
       <div class="panel">
@@ -921,6 +929,54 @@ VIEW_KEYS.forEach(k => {
   el.addEventListener('input', () => applyView(true));
 });
 setTimeout(() => applyView(false), 0);
+
+// --- ✏️ developer edit mode (only from the settings drawer, Shift+S) ---
+let editing = false, drag = null, justDragged = false;
+document.getElementById('editCards').addEventListener('change', e => {
+  editing = e.target.checked;
+  scene.classList.toggle('editing', editing);
+});
+const wishOf = el => wishes[+el.dataset.index];
+scene.addEventListener('pointerdown', e => {
+  if (!editing) return;
+  const el = e.target.closest && e.target.closest('#cards .card:not(.ghost)');
+  if (!el) return;
+  e.preventDefault();
+  const r = scene.getBoundingClientRect();
+  drag = { el, w: wishOf(el), sx: e.clientX, sy: e.clientY, x0: wishOf(el).x, y0: wishOf(el).y, r, moved: false };
+  el.classList.add('dragging');
+  el.setPointerCapture(e.pointerId);
+});
+scene.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.sx) / drag.r.width * 100, dy = (e.clientY - drag.sy) / drag.r.height * 100;
+  if (Math.abs(dx) + Math.abs(dy) > 0.3) drag.moved = true;
+  drag.w.x = Math.max(0, Math.min(100, drag.x0 + dx));
+  drag.w.y = Math.max(0, Math.min(95, drag.y0 + dy));
+  drag.el.style.left = drag.w.x + '%'; drag.el.style.top = drag.w.y + '%';
+});
+scene.addEventListener('pointerup', () => {
+  if (!drag) return;
+  drag.el.classList.remove('dragging');
+  if (drag.moved) { drag.w.x = +drag.w.x.toFixed(2); drag.w.y = +drag.w.y.toFixed(2); save(); justDragged = true; setTimeout(() => justDragged = false, 50); }
+  drag = null;
+});
+scene.addEventListener('wheel', e => {
+  if (!editing) return;
+  const el = e.target.closest && e.target.closest('#cards .card:not(.ghost)');
+  if (!el) return;
+  e.preventDefault();
+  const w = wishOf(el);
+  w.k = +Math.max(0.4, Math.min(2.5, (w.k || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08))).toFixed(2);
+  el.style.setProperty('--ck', w.k);
+  clearTimeout(scene._kSave); scene._kSave = setTimeout(save, 300);
+}, { passive: false });
+scene.addEventListener('dblclick', e => {
+  if (!editing) return;
+  const el = e.target.closest && e.target.closest('#cards .card:not(.ghost)');
+  if (!el) return;
+  const w = wishOf(el); delete w.k; el.style.removeProperty('--ck'); save();
+});
 
 // --- 摄像头 ---
 const video = document.getElementById('video');
@@ -1738,6 +1794,7 @@ function makeCard(w, ghost) {
     el.style.setProperty('--ct', C.fg);      // text
     el.style.setProperty('--bulb', C.light); // its light on Christmas night
   }
+  if (w.k) el.style.setProperty('--ck', w.k);
   el.style.left = w.x + '%';
   el.style.top  = w.y + '%';
   el.style.animationDelay = (-Math.random() * 4).toFixed(2) + 's';
@@ -2017,6 +2074,7 @@ scene.addEventListener('mousemove', e => moveGhost(e.clientX, e.clientY));
 scene.addEventListener('click', e => {
   if (pending) { tryHang(e.clientX, e.clientY); return; }
   if (zoomSrc) { closeZoom(); return; }
+  if (editing || justDragged) return;            // edit mode: clicks move cards, they don't open them
   const c = cardAt(e.clientX, e.clientY);
   if (c) flipCard(c);
 });
