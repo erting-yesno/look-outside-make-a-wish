@@ -42,6 +42,18 @@
   /* 📱 live window view from a phone camera; the illustration comes back when it stops */
   #liveBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
   .scene.live #liveBg { display: block; }
+  #liveBg { transform: scale(var(--lz, 1)); transform-origin: var(--lx, 50%) var(--ly, 50%); }
+  /* on a real photo: no sun = pale, see-through paper (not dark brown); sun = bright warm glow */
+  .scene.live .card {
+    filter: none;
+    box-shadow:
+      0 0 calc(var(--glow) * 30px) calc(var(--glow) * 8px) hsla(var(--hue), 100%, 72%, calc(var(--glow) * 0.9)),
+      0 6px 10px rgba(0, 0, 0, 0.28);
+  }
+  .scene.live .card .face {
+    background: hsla(var(--hue), calc(15% + var(--glow) * 70%), calc(90% + var(--glow) * 4%), calc(0.62 + var(--glow) * 0.38));
+    backdrop-filter: blur(2px);
+  }
   .scene.live #bgImg, .scene.live #sun, .scene.live #moon, .scene.live #phaseTint,
   .scene.live #greyVeil, .scene.live #fairyLights { display: none; }
   #liveZone { display: none; }
@@ -96,7 +108,7 @@
   #scene.xmas .card.shaped.flipped .orn { opacity: 0; }
   #scene.xmas .card.shaped .orn .shape {
     width: auto; height: auto; background: none; clip-path: none; box-shadow: none; border-radius: 0;
-    width: clamp(48px, 4.8vw, 80px); height: clamp(48px, 4.8vw, 80px); margin: 0 auto;
+    width: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1)); height: calc(clamp(48px, 4.8vw, 80px) * var(--cardK, 1)); margin: 0 auto;
     filter: brightness(calc(0.85 + var(--glow) * 0.3));
   }
   #scene.xmas .card.shaped .orn .shape::before { display: none; }
@@ -173,9 +185,9 @@
   .card {
     /* 竖长的许愿签：顶部有小孔和挂绳；正面 = 昵称，背面 = 愿望 */
     position: absolute; transform: translate(-50%, 0);
-    width: 6.5%; min-width: 56px;
+    width: calc(6.5% * var(--cardK, 1)); min-width: calc(56px * var(--cardK, 1));
     color: #4a3a22; border-radius: 3px 3px 6px 6px;
-    font-size: clamp(9px, 0.85vw, 12px); line-height: 1.35; text-align: center;
+    font-size: calc(clamp(9px, 0.85vw, 12px) * var(--cardK, 1)); line-height: 1.35; text-align: center;
     word-break: break-word;
     perspective: 600px;
     scale: 1; transition: scale 0.4s;
@@ -205,7 +217,7 @@
   .card.flipped { scale: 1.7; z-index: 3; animation-play-state: paused; }
   .card .face {
     grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
-    min-height: clamp(56px, 6vw, 84px); padding: 14px 5px 8px;
+    min-height: calc(clamp(56px, 6vw, 84px) * var(--cardK, 1)); padding: 14px 5px 8px;
     display: flex; align-items: center; justify-content: center;
     border-radius: inherit;
     /* 没阳光（glow≈0）：灰暗的旧纸；有阳光（glow≈1）：明亮温暖的纸 */
@@ -645,6 +657,11 @@
       </div>
 
       <div class="panel">
+        <div class="label">Card size / 卡片大小 <span id="cardKVal"></span></div>
+        <input type="range" id="cardK" min="0.5" max="1.6" step="0.05" value="1">
+      </div>
+
+      <div class="panel">
         <div class="label">Weather (Seoul, live) / 天气（首尔，实时）</div>
         <select id="weatherMode">
           <option value="auto">Auto · live weather / 自动 · 实时天气</option>
@@ -660,6 +677,12 @@
       <div class="panel">
         <div class="label">📱 Window view / 窗外实时画面（phone camera / 手机摄像头）</div>
         <select id="liveCam"><option value="">Illustration / 插画（no live view / 不用实时画面）</option></select>
+        <div class="label" style="margin:10px 0 2px">Zoom / 放大 <span id="lzVal"></span></div>
+        <input type="range" id="lz" min="1" max="2.5" step="0.05" value="1">
+        <div class="label" style="margin:6px 0 2px">Left ↔ Right / 左右</div>
+        <input type="range" id="lx" min="0" max="100" step="1" value="50">
+        <div class="label" style="margin:6px 0 2px">Up ↕ Down / 上下</div>
+        <input type="range" id="ly" min="0" max="100" step="1" value="50">
         <div class="label" id="liveInfo" style="margin:6px 0 0">iPhone: lock it, hold it sideways near the Mac → "iPhone camera" appears here. Key V = switch. / iPhone 锁屏横放在 Mac 旁边，这里就会出现“iPhone 相机”。按 V 切换。</div>
       </div>
 
@@ -873,6 +896,31 @@ document.addEventListener('keydown', e => {
     else liveInfo.textContent = 'No phone camera found / 没有找到手机摄像头';
   }
 });
+
+// --- 🔧 view settings: card size + live view zoom / position (saved on this computer) ---
+const VIEW_KEYS = ['cardK', 'lz', 'lx', 'ly'];
+let viewCfg = {};
+try { viewCfg = JSON.parse(localStorage.getItem('viewCfg') || '{}'); } catch (e) {}
+function cardK() { return +(document.getElementById('cardK').value) || 1; }
+function applyView(save) {
+  const v = id => document.getElementById(id).value;
+  scene.style.setProperty('--cardK', v('cardK'));
+  scene.style.setProperty('--lz', v('lz'));
+  scene.style.setProperty('--lx', v('lx') + '%');
+  scene.style.setProperty('--ly', v('ly') + '%');
+  document.getElementById('cardKVal').textContent = Math.round(v('cardK') * 100) + '%';
+  document.getElementById('lzVal').textContent = Math.round(v('lz') * 100) + '%';
+  if (save) {
+    VIEW_KEYS.forEach(k => viewCfg[k] = v(k));
+    try { localStorage.setItem('viewCfg', JSON.stringify(viewCfg)); } catch (e) {}
+  }
+}
+VIEW_KEYS.forEach(k => {
+  const el = document.getElementById(k);
+  if (viewCfg[k] !== undefined) el.value = viewCfg[k];
+  el.addEventListener('input', () => applyView(true));
+});
+setTimeout(() => applyView(false), 0);
 
 // --- 摄像头 ---
 const video = document.getElementById('video');
@@ -1809,7 +1857,7 @@ function overCanopy(cx, cy) {
 // 避免卡片叠在一起：如果离已有卡片太近，就在附近找一个空位
 function freeSpot(p) {
   const r = scene.getBoundingClientRect();
-  const minDX = 7.5, minDY = 13;            // 单位：场景宽/高的百分比
+  const K = cardK(), minDX = 7.5 * K, minDY = 13 * K;            // 单位：场景宽/高的百分比
   const clash = q => wishes.some(w => Math.abs(w.x - q.x) < minDX && Math.abs(w.y - q.y) < minDY);
   if (!clash(p)) return p;
   for (const rad of [6, 10, 14, 18]) {
